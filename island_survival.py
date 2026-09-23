@@ -150,6 +150,32 @@ def fight_crab():
     return text
 
 
+def fight_pirate():
+    """
+    Отбиться от пирата.
+
+    С ножом из пещеры бой идёт легче: можно прогнать пирата
+    и забрать его саблю в качестве трофея.
+    """
+    if "Нож" in player["inventory"]:
+        options = [
+            ("Вы отбились ножом и прогнали пирата!", lambda: player.update(health=player["health"] - 5)),
+            ("Пират испугался ножа и уплыл на плоту!",
+             lambda: (add_item("Пиратская сабля"), player.update(health=min(100, player["health"] + 5)))),
+        ]
+    else:
+        options = [
+            ("Вы отбились от пирата голыми руками, но сильно устали!",
+             lambda: player.update(health=player["health"] - 15)),
+            ("Пират ударил вас саблей и убежал!", lambda: player.update(health=player["health"] - 20)),
+            ("Пират оказался добрым и поделился едой!",
+             lambda: player.update(health=min(100, player["health"] + 5))),
+        ]
+    text, effect = random.choice(options)
+    effect()
+    return text
+
+
 # ------------------------------------------------------------------
 # Список всех действий и их функций
 # ------------------------------------------------------------------
@@ -164,6 +190,7 @@ ACTIONS = [
     ("Сделать сигнал для спасателей", signal_rescue),
     ("Отдохнуть и поспать", rest_sleep),
     ("Отбиться от краба", fight_crab),
+    ("Отбиться от пирата", fight_pirate),
 ]
 
 
