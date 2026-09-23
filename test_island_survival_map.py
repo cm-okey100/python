@@ -17,6 +17,7 @@
     tests/part_build.py    — разделы 11-15: рубка, плот, костёр и победа
     tests/part_food.py     — разделы 16-20: рыба, готовка и еда
     tests/part_bag.py      — разделы 21-22: сумка с предметами
+    tests/part_hotbar.py   — разделы 23-24: панель быстрого доступа (хотбар)
 
 Запуск:
     python3 test_island_survival_map.py
@@ -32,7 +33,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from tests import (part_bag, part_build, part_combat, part_draw_map,
-                   part_food, part_start)
+                   part_food, part_hotbar, part_start)
 from tests.harness import Session
 
 # Разделы идут строго по порядку: они передают состояние друг другу.
@@ -43,6 +44,7 @@ SECTIONS = (
     part_build,      # 11-15: рубка, плот, костёр и победы
     part_food,       # 16-20: рыба, готовка и еда
     part_bag,        # 21-22: сумка с предметами
+    part_hotbar,     # 23-24: панель быстрого доступа как в Minecraft
 )
 
 

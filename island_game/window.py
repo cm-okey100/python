@@ -6,6 +6,7 @@
 в отдельном модуле:
 
     InventoryMixin (island_game/inventory.py) — сумка и тексты панели
+    HotbarMixin    (island_game/hotbar.py)    — панель быстрого доступа
     ActionMixin    (island_game/actions.py)   — бой, рубка, плот, костёр, еда
     MovementMixin  (island_game/movement.py)  — ходьба по карте и клавиши
     PaintingMixin  (island_game/painting.py)  — рисование мира и панели
@@ -20,6 +21,7 @@ from PyQt5.QtWidgets import QWidget
 from .config import *                # noqa: F401,F403
 from .world import *                 # noqa: F401,F403
 from .inventory import InventoryMixin
+from .hotbar import HotbarMixin
 from .actions import ActionMixin
 from .movement import MovementMixin
 from .painting import PaintingMixin
@@ -27,6 +29,7 @@ from .painting import PaintingMixin
 
 class GameWorld(
         InventoryMixin,
+        HotbarMixin,
         ActionMixin,
         MovementMixin,
         PaintingMixin,
@@ -42,7 +45,7 @@ class GameWorld(
         self.initial_world = [row[:] for row in self.world]
 
         self.setWindowTitle("Выживание на необитаемом острове — "
-                            "рыбалка, готовка, костёр и плот")
+                            "панель быстрого доступа как в Minecraft")
         self.resize(VIEW_COLS * TILE_SIZE,
                     VIEW_ROWS * TILE_SIZE + PANEL_HEIGHT)
         self.setStyleSheet(f"background-color: {COLOR_BG.name()};")
@@ -98,7 +101,7 @@ class GameWorld(
         self.inventory = {}
 
         self.inventory_open = False   # открыта ли большая сумка
-        self.inv_cursor = 0           # выбранный слот сумки
+        self.inv_cursor = 0           # выбранный слот: общий у сумки и панели
 
         self.health = PLAYER_MAX_HEALTH
         self.defeated = 0

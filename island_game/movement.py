@@ -72,7 +72,7 @@ class MovementMixin:
         return True
 
     def keyPressEvent(self, event):
-        """Обрабатывает клавиши движения, удара, лодки, кухни и выхода."""
+        """Обрабатывает клавиши движения, панели, удара, лодки, кухни и выхода."""
         key = event.key()
 
         if key in (Qt.Key_Q, Qt.Key_Escape):
@@ -99,6 +99,13 @@ class MovementMixin:
             self.inventory_key(key)
             return
 
+        # 1..9 — выбрать слот панели быстрого доступа, как в Minecraft.
+        # Автоповтор пропускаем: одно нажатие — один слот.
+        if Qt.Key_1 <= key <= Qt.Key_9:
+            if not event.isAutoRepeat() and not self.game_over:
+                self.select_hotbar_slot(key - Qt.Key_1 + 1)
+            return
+
         # Space или F — удар в сторону, куда смотрит человечек.
         # Автоповтор клавиши пропускаем, чтобы удар был один на нажатие.
         if key in (Qt.Key_Space, Qt.Key_F):
@@ -121,10 +128,12 @@ class MovementMixin:
                 self.cook()
             return
 
-        # E — еда: человечек съедает блюдо, а если блюд нет — сырой банан
+        # E — использовать предмет из выбранного слота панели быстрого
+        # доступа: блюдо или банан человечек съедает, а если панель пуста —
+        # он по-прежнему ест самое сытное из сумки.
         if key == Qt.Key_E:
             if not event.isAutoRepeat():
-                self.eat()
+                self.use_hotbar_item()
             return
 
         # G — рыбалка: с плота человечек забрасывает удочку в море.

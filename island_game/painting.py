@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Отрисовка карты, человечка, пиратов, сумки и нижней панели."""
+"""Отрисовка карты, человечка, пиратов, панелей и сумки."""
 
 from PyQt5.QtCore import QPoint, QPointF, QRectF, Qt
 from PyQt5.QtGui import (QColor, QFont, QPainter, QPainterPath, QPen,
@@ -10,7 +10,13 @@ from .texts import *                 # noqa: F401,F403
 
 
 class PaintingMixin:
-    """Рисование игрового мира: клетки, предметы, герой, сумка и панель."""
+    """
+    Рисование игрового мира: клетки, предметы, герой, сумка и панели.
+
+    Панель быстрого доступа (хотбар) нарисована поверх нижнего края карты,
+    как в Minecraft, а под ней лежит широкая нижняя панель со здоровьем,
+    кухней и подсказками по управлению.
+    """
 
     # -----------------------------------------------------------------
     # Отрисовка
@@ -79,6 +85,9 @@ class PaintingMixin:
         self.draw_player(painter,
                          self.player_row - origin_row,
                          self.player_col - origin_col)
+
+        # Панель быстрого доступа как в Minecraft: девять слотов внизу карты
+        self.draw_hotbar(painter)
 
         # Затемнение и надпись, если пираты одолели человечка
         if self.game_over:
@@ -434,7 +443,7 @@ class PaintingMixin:
 
     def draw_weapon(self, painter, cx, cy, size, weapon):
         """
-        Рисует лежащее на земле оружие: палку, копьё или саблю.
+        Рисует лежащее на земле оружие: палку, копьё, топор или саблю.
 
         (cx, cy) — центр оружия, size — его длина в пикселях.
         """
@@ -460,6 +469,22 @@ class PaintingMixin:
 
             painter.setPen(QPen(STEEL_COLOR, thick, Qt.SolidLine, Qt.RoundCap))
             painter.drawLine(middle, point)
+
+        elif weapon == AXE:
+            # Топор — деревянное топорище и стальное лезвие на конце.
+            # Лезвие — треугольник, отведённый вбок от верхнего конца.
+            painter.setPen(QPen(WOOD_COLOR, thick, Qt.SolidLine, Qt.RoundCap))
+            painter.drawLine(handle, point)
+
+            blade = QPolygonF([
+                point,
+                QPointF(point.x() + half * 0.6, point.y() + half * 0.6),
+                QPointF(point.x() - half * 0.6, point.y() + half * 0.9),
+            ])
+
+            painter.setBrush(STEEL_COLOR)
+            painter.setPen(QPen(QColor(150, 156, 168), max(1.0, size / 14.0)))
+            painter.drawPolygon(blade)
 
         elif weapon == SABER:
             # Сабля — изогнутый стальной клинок и короткая рукоятка
@@ -515,58 +540,68 @@ class PaintingMixin:
 
         painter.restore()
 
-    def draw_inventory_slots(self, painter, top_y):
+    def draw_hotbar(self, painter):
         """
-        Рисует сумку прямо на карте: ряд слотов с иконками и числами.
+        Рисует панель быстрого доступа — как в Minecraft.
 
-        Выбранный слот подсвечен, а справа видно, что даёт предмет.
-        Пустые слоты остаются рамками — по ним видно, сколько места
-        в сумке ещё осталось.
+        Девять слотов лежат по центру у нижнего края карты: выбранный слот
+        обведён белой рамкой, в углу слота видно число предметов и подсказку
+        с номером слота, а над панелью всплывает название выбранного
+        предмета. Пустые слоты остаются рамками — по ним видно, сколько
+        места в панели ещё свободно.
         """
         painter.save()
 
-        painter.setPen(QPen(COLOR_TEXT))
-        painter.setFont(QFont("DejaVu Sans", 10))
-        painter.drawText(QPoint(14, top_y + 98), "Сумка:")
+        left, top, size, step = self.hotbar_layout()
+        width = HOTBAR_SLOTS * step - HOTBAR_STEP
+        items = self.hotbar_items()
+        selected = self.hotbar_selected()
 
-        label = "Сумка: "
-        items = self.inventory_order()
-        selected = self.inv_cursor % len(items) if items else -1
-        slot_size = INVENTORY_SLOT_SIZE
-        step = slot_size + 4
-        left = 14 + painter.fontMetrics().horizontalAdvance(label)
+        # Подложка панели с тёмной рамкой, как у хотбара в Minecraft
+        painter.setPen(QPen(COLOR_HOTBAR_BORDER, 2))
+        painter.setBrush(COLOR_HOTBAR_BG)
+        painter.drawRect(left - 6, top - 6, width + 12, size + 12)
 
-        for index in range(INVENTORY_SLOTS):
+        for index in range(HOTBAR_SLOTS):
             x = left + index * step
-            if x + slot_size > self.width() - 8:
-                break
 
-            chosen = index == selected
-            painter.setPen(QPen(COLOR_SLOT, 1))
-            painter.setBrush(COLOR_SLOT_BG if chosen else COLOR_SLOT_EMPTY)
-            painter.drawRect(x, top_y + 80, slot_size, slot_size)
+            painter.setPen(QPen(COLOR_HOTBAR_BORDER, 1))
+            painter.setBrush(COLOR_HOTBAR_SLOT_FULL if index < len(items)
+                             else COLOR_HOTBAR_SLOT)
+            painter.drawRect(x, top, size, size)
+
+            # Номер слота: подсказка, какой клавишей его выбрать
+            painter.setPen(QPen(COLOR_HOTBAR_NUMBER))
+            painter.setFont(QFont("DejaVu Sans", 7))
+            painter.drawText(QRectF(x, top + 1, size - 3, 10),
+                             Qt.AlignRight, str(index + 1))
 
             if index >= len(items):
                 continue
 
             item = items[index]
-            self.draw_inventory_icon(painter, item, x + slot_size / 2.0,
-                                     top_y + 93, slot_size * 0.62)
+            self.draw_inventory_icon(painter, item, x + size / 2.0,
+                                     top + size / 2.0, size * 0.62)
 
+            # Число предметов в слоте — как счётчик в углу слота Minecraft
             count = self.inventory.get(item, 0)
             if count > 1:
                 painter.setPen(QPen(COLOR_TEXT))
-                painter.setFont(QFont("DejaVu Sans", 7))
-                painter.drawText(QRectF(x, top_y + 96, slot_size - 2, 12),
+                painter.setFont(QFont("DejaVu Sans", 8, QFont.Bold))
+                painter.drawText(QRectF(x, top + size - 15, size - 4, 14),
                                  Qt.AlignRight, str(count))
-                painter.setFont(QFont("DejaVu Sans", 10))
 
-        # Что даёт предмет в выбранном слоте
-        if items:
-            painter.setPen(QPen(COLOR_MESSAGE))
-            painter.drawText(QPoint(left + INVENTORY_SLOTS * step + 8,
-                                    top_y + 98),
-                             f"Выбрано: {self.item_hint(self.selected_item())}")
+            # Выбранный слот обведён белой рамкой
+            if index == selected:
+                painter.setPen(QPen(COLOR_HOTBAR_FRAME, 3))
+                painter.setBrush(Qt.NoBrush)
+                painter.drawRect(x - 2, top - 2, size + 4, size + 4)
+
+        # Название выбранного предмета всплывает над панелью
+        painter.setFont(QFont("DejaVu Sans", 10, QFont.Bold))
+        painter.setPen(QPen(COLOR_HOTBAR_FRAME))
+        painter.drawText(QRectF(left - 6, top - 26, width + 12, 18),
+                         Qt.AlignCenter, self.hotbar_title())
 
         painter.restore()
 
@@ -586,7 +621,9 @@ class PaintingMixin:
 
         painter.setPen(QPen(COLOR_TITLE))
         painter.setFont(QFont("DejaVu Sans", 13, QFont.Bold))
-        painter.drawText(QPoint(30, 44), "СУМКА ЧЕЛОВЕЧКА")
+        painter.drawText(QPoint(30, 44),
+                         f"СУМКА ЧЕЛОВЕЧКА — {len(self.inventory_order())}"
+                         f"/{INVENTORY_SLOTS}")
 
         painter.setPen(QPen(COLOR_HINT))
         painter.setFont(QFont("DejaVu Sans", 9))
@@ -607,7 +644,7 @@ class PaintingMixin:
                 y = 100 + index * 26
 
                 if index == selected:
-                    painter.setPen(Qt.NoPen)
+                    painter.setPen(QPen(COLOR_SLOT, 1))
                     painter.setBrush(COLOR_SLOT_BG)
                     painter.drawRect(24, y - 18, self.width() - 48, 24)
 
@@ -639,7 +676,8 @@ class PaintingMixin:
         painter.setPen(QPen(COLOR_TITLE))
         painter.setFont(QFont("DejaVu Sans", 11, QFont.Bold))
         painter.drawText(QPoint(14, top_y + 24),
-                         "Карта острова — шаг 7: сумка, готовка, костёр и плот")
+                         "Карта острова — шаг 8: панель быстрого доступа "
+                         "как в Minecraft")
 
         # Здоровье человечка: число и цветная полоска
         painter.setPen(QPen(COLOR_TEXT))
@@ -661,8 +699,11 @@ class PaintingMixin:
                          f"Шагов: {self.steps}    "
                          f"Плот: {self.raft_state_text()}")
 
-        # Сумка: слоты с иконками прямо на карте
-        self.draw_inventory_slots(painter, top_y)
+        # Сумка и панель быстрого доступа: что выбрано и сколько занято
+        painter.drawText(QPoint(14, top_y + 98),
+                         f"Панель быстрого доступа — {self.hotbar_slot_text()}"
+                         f"    Сумка: {len(self.inventory_order())}"
+                         f"/{INVENTORY_SLOTS}")
 
         # Сколько брёвен собрано и на что их уже хватает
         painter.drawText(QPoint(14, top_y + 126), self.wood_progress_text())
@@ -678,14 +719,14 @@ class PaintingMixin:
         else:
             painter.setPen(QPen(COLOR_HINT))
             painter.drawText(QPoint(14, top_y + 170),
-                             f"I — сумка, C — котелок, E — съесть.    "
-                             f"Space / F — рубить.    "
-                             f"B — плот или костёр.")
+                             f"1..9, колесо мыши или щелчок — слот панели, "
+                             f"E — использовать предмет.    I — сумка.")
 
         # Подсказка про плот: он же лодка, поэтому строк про него две
         painter.setPen(QPen(COLOR_HINT))
         painter.drawText(QPoint(14, top_y + 192),
-                         f"На плоту: стрелки — грести, G — рыбачить, "
-                         f"шаг на берег — сойти.    R — заново, Q — выход")
+                         f"Space / F — рубить, B — плот или костёр, "
+                         f"C — котелок.    На плоту: G — рыбачить, "
+                         f"R — заново, Q — выход")
 
         painter.restore()
