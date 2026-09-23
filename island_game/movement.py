@@ -1,0 +1,162 @@
+# -*- coding: utf-8 -*-
+"""Ходьба человечка по карте, плавание на плоту и обработка клавиш."""
+
+from PyQt5.QtCore import Qt
+
+from .config import *                # noqa: F401,F403
+
+
+class MovementMixin:
+    """Движение по карте и клавиши управления (WASD, стрелки, Space)."""
+
+    # -----------------------------------------------------------------
+    # Передвижение игрока
+    # -----------------------------------------------------------------
+    def on_timer(self):
+        """Вызывается по таймеру: делает шаг в выбранном направлении."""
+        if self.move_dx or self.move_dy:
+            self.try_move(self.move_dy, self.move_dx)
+
+    def try_move(self, drow, dcol):
+        """
+        Перемещает человечка, если клетка впереди проходима.
+
+        На суше: если впереди стоит пират, человечек не идёт, а бьёт его.
+        У моря: шаг в собранный плот — это посадка на борт, а с плота
+        человечек гребёт по морским клеткам (плот плывёт вместе с ним)
+        и может сойти обратно на берег. За краем карты плот уплывает
+        в открытое море — это победа.
+        """
+        if self.game_over:
+            return False
+
+        new_row = self.player_row + drow
+        new_col = self.player_col + dcol
+
+        # На борту можно выгрести за край карты и уплыть домой
+        if not (0 <= new_row < len(self.world)):
+            return self.sail_away() if self.on_raft else False
+        if not (0 <= new_col < len(self.world[new_row])):
+            return self.sail_away() if self.on_raft else False
+
+        # Шаг в собранный плот — человечек забирается на борт
+        if self.world[new_row][new_col] == RAFT:
+            return self.board_raft(new_row, new_col)
+
+        # На плоту человечек гребёт по морю, а пешком по воде не ходят
+        if self.world[new_row][new_col] == WATER:
+            if not self.on_raft:
+                return False
+            return self.sail_to(new_row, new_col)
+
+        if self.world[new_row][new_col] not in WALKABLE:
+            return False
+
+        # На клетке впереди стоит пират — это удар, а не шаг
+        if self.pirate_at(new_row, new_col) is not None:
+            return self.attack(drow, dcol)
+
+        # Шаг с плота на берег: человечек сходит на сушу, плот ждёт у берега
+        if self.on_raft:
+            self.on_raft = False
+            self.set_message("Человечек сошёл с плота на берег — плот "
+                             "остался у берега, можно взойти снова.")
+
+        self.player_row = new_row
+        self.player_col = new_col
+        self.steps += 1
+
+        # Предмет на новой клетке сразу попадает в инвентарь
+        self.pick_up()
+        self.update()
+        return True
+
+    def keyPressEvent(self, event):
+        """Обрабатывает клавиши движения, удара, лодки, кухни и выхода."""
+        key = event.key()
+
+        if key in (Qt.Key_Q, Qt.Key_Escape):
+            self.close()
+            return
+
+        # R — начать игру заново
+        if key == Qt.Key_R:
+            self.reset_game()
+            return
+
+        # I — открыть или закрыть сумку, нарисованную прямо на карте
+        if key == Qt.Key_I:
+            if not event.isAutoRepeat():
+                self.toggle_inventory()
+            return
+
+        # Пока сумка открыта, клавиши работают по ней, а не по карте
+        if self.inventory_open:
+            if key in (Qt.Key_E, Qt.Key_Return, Qt.Key_Enter):
+                if not event.isAutoRepeat():
+                    self.use_selected_item()
+                return
+            self.inventory_key(key)
+            return
+
+        # Space или F — удар в сторону, куда смотрит человечек.
+        # Автоповтор клавиши пропускаем, чтобы удар был один на нажатие.
+        if key in (Qt.Key_Space, Qt.Key_F):
+            if not event.isAutoRepeat():
+                self.attack(*self.facing)
+            return
+
+        # B — сборка: у моря человечек сколачивает плот, а в лагере
+        # складывает из брёвен сигнальный костёр.
+        # Автоповтор тоже пропускаем: постройка должна быть одна на нажатие.
+        if key == Qt.Key_B:
+            if not event.isAutoRepeat():
+                self.build()
+            return
+
+        # C — готовка: у костра человечек варит блюдо из продуктов.
+        # Автоповтор пропускаем: одно нажатие — одно блюдо.
+        if key == Qt.Key_C:
+            if not event.isAutoRepeat():
+                self.cook()
+            return
+
+        # E — еда: человечек съедает блюдо, а если блюд нет — сырой банан
+        if key == Qt.Key_E:
+            if not event.isAutoRepeat():
+                self.eat()
+            return
+
+        # G — рыбалка: с плота человечек забрасывает удочку в море.
+        # Автоповтор пропускаем: одно нажатие — один заброс.
+        if key == Qt.Key_G:
+            if not event.isAutoRepeat():
+                self.fish_from_raft()
+            return
+
+        if self.game_over:
+            return
+
+        directions = {
+            Qt.Key_Up: (-1, 0), Qt.Key_W: (-1, 0),
+            Qt.Key_Down: (1, 0), Qt.Key_S: (1, 0),
+            Qt.Key_Left: (0, -1), Qt.Key_A: (0, -1),
+            Qt.Key_Right: (0, 1), Qt.Key_D: (0, 1),
+        }
+
+        if key not in directions:
+            super().keyPressEvent(event)
+            return
+
+        self.move_dy, self.move_dx = directions[key]
+        # Человечек смотрит туда, куда идёт: туда же он бьёт по Space или F
+        self.facing = (self.move_dy, self.move_dx)
+        self.try_move(self.move_dy, self.move_dx)
+        self.timer.start()
+
+    def keyReleaseEvent(self, event):
+        """Останавливает движение, когда клавишу отпустили."""
+        if not event.isAutoRepeat():
+            self.move_dx = 0
+            self.move_dy = 0
+            self.timer.stop()

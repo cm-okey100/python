@@ -1,0 +1,691 @@
+# -*- coding: utf-8 -*-
+"""Отрисовка карты, человечка, пиратов, сумки и нижней панели."""
+
+from PyQt5.QtCore import QPoint, QPointF, QRectF, Qt
+from PyQt5.QtGui import (QColor, QFont, QPainter, QPainterPath, QPen,
+                         QPolygonF)
+
+from .config import *                # noqa: F401,F403
+from .texts import *                 # noqa: F401,F403
+
+
+class PaintingMixin:
+    """Рисование игрового мира: клетки, предметы, герой, сумка и панель."""
+
+    # -----------------------------------------------------------------
+    # Отрисовка
+    # -----------------------------------------------------------------
+    def camera_origin(self):
+        """
+        Возвращает левый верхний угол видимой части карты в клетках.
+
+        Если карта уже окна, она центрируется; если больше — камера
+        следует за человечком, не выходя за края карты.
+        """
+        map_rows = len(self.world)
+        map_cols = max(len(row) for row in self.world)
+
+        if map_cols <= VIEW_COLS:
+            origin_col = -(VIEW_COLS - map_cols) // 2
+        else:
+            origin_col = min(self.player_col - VIEW_COLS // 2,
+                             map_cols - VIEW_COLS)
+            origin_col = max(0, origin_col)
+
+        if map_rows <= VIEW_ROWS:
+            origin_row = -(VIEW_ROWS - map_rows) // 2
+        else:
+            origin_row = min(self.player_row - VIEW_ROWS // 2,
+                             map_rows - VIEW_ROWS)
+            origin_row = max(0, origin_row)
+
+        return origin_col, origin_row
+
+    def paintEvent(self, event):
+        """Рисует карту, объекты, человечка и панель с подсказкой."""
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+
+        origin_col, origin_row = self.camera_origin()
+
+        for screen_row in range(VIEW_ROWS):
+            for screen_col in range(VIEW_COLS):
+                map_row = origin_row + screen_row
+                map_col = origin_col + screen_col
+
+                if (0 <= map_row < len(self.world)
+                        and 0 <= map_col < len(self.world[map_row])):
+                    tile = self.world[map_row][map_col]
+                else:
+                    tile = WATER
+
+                self.draw_tile(painter, screen_row, screen_col, tile)
+
+        # Предметы, лежащие на карте (бананы и оружие)
+        for (map_row, map_col), item in self.items.items():
+            item_row = map_row - origin_row
+            item_col = map_col - origin_col
+            if 0 <= item_row < VIEW_ROWS and 0 <= item_col < VIEW_COLS:
+                self.draw_item(painter, item_row, item_col, item)
+
+        # Пираты
+        for pirate in self.pirates:
+            pirate_row = pirate["row"] - origin_row
+            pirate_col = pirate["col"] - origin_col
+            if 0 <= pirate_row < VIEW_ROWS and 0 <= pirate_col < VIEW_COLS:
+                self.draw_pirate(painter, pirate_row, pirate_col, pirate["health"])
+
+        # Иконка человечка
+        self.draw_player(painter,
+                         self.player_row - origin_row,
+                         self.player_col - origin_col)
+
+        # Затемнение и надпись, если пираты одолели человечка
+        if self.game_over:
+            self.draw_game_over(painter)
+
+        # Сумка поверх карты, если она открыта (клавиша I)
+        if self.inventory_open:
+            self.draw_inventory(painter)
+
+        # Нижняя панель состояния
+        self.draw_panel(painter, VIEW_ROWS * TILE_SIZE)
+
+    def draw_item(self, painter, screen_row, screen_col, item):
+        """Рисует лежащий на земле предмет: банан, рыбу или оружие."""
+        cx = screen_col * TILE_SIZE + TILE_SIZE // 2
+        cy = screen_row * TILE_SIZE + TILE_SIZE // 2
+
+        if item == BANANA:
+            self.draw_banana(painter, cx, cy + 4, 24)
+        elif item == FISH:
+            self.draw_fish(painter, cx, cy, 26)
+        elif item in WEAPON_DAMAGE:
+            self.draw_weapon(painter, cx, cy, 24, item)
+
+    def draw_tile(self, painter, screen_row, screen_col, tile):
+        """
+        Рисует одну клетку карты.
+
+        Кисть и перо задаются явно, а состояние художника изолируется
+        save()/restore(): в Qt функция fillRect() меняет текущую кисть,
+        и без этого следующая клетка заливалась бы цветом предыдущей.
+        """
+        painter.save()
+
+        x = screen_col * TILE_SIZE
+        y = screen_row * TILE_SIZE
+
+        # Заливка клетки цветом её типа
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(TILE_COLORS[tile])
+        painter.drawRect(x, y, TILE_SIZE, TILE_SIZE)
+
+        # Тонкая сетка рисуется только линиями, чтобы ничего не заливать
+        painter.setBrush(Qt.NoBrush)
+        painter.setPen(QPen(QColor(0, 0, 0, 40), 1))
+        painter.drawLine(x, y, x + TILE_SIZE, y)
+        painter.drawLine(x, y, x, y + TILE_SIZE)
+
+        # Объекты поверх клетки
+        if tile == TREE:
+            painter.setBrush(QColor(24, 110, 60))
+            painter.setPen(QPen(QColor(20, 60, 35), 2))
+            painter.drawRect(x + 8, y + 8, TILE_SIZE - 16, TILE_SIZE - 16)
+        elif tile == ROCK:
+            painter.setBrush(QColor(170, 170, 176))
+            painter.setPen(QPen(QColor(70, 70, 76), 2))
+            painter.drawEllipse(
+                QRectF(x + 6, y + 6, TILE_SIZE - 12, TILE_SIZE - 12))
+        elif tile == FIRE:
+            painter.setBrush(QColor(230, 140, 40))
+            painter.setPen(QPen(QColor(150, 70, 20), 2))
+            painter.drawEllipse(
+                QRectF(x + 10, y + 10, TILE_SIZE - 20, TILE_SIZE - 20))
+
+            # Котелок на костре: готовка идёт прямо на карте
+            self.draw_pot(painter, x, y)
+        elif tile == RAFT:
+            # Плот: светлые доски, сколоченные одна к другой.
+            # Он лежит на воде, поэтому доски чуть меньше клетки.
+            painter.setBrush(WOOD_COLOR)
+            painter.setPen(QPen(QColor(96, 62, 24), 2))
+            painter.drawRect(x + 2, y + 2, TILE_SIZE - 4, TILE_SIZE - 4)
+
+            painter.setPen(QPen(QColor(96, 62, 24), 1))
+            for part in (1, 2):
+                plank_x = x + 2 + part * (TILE_SIZE - 4) / 3.0
+                painter.drawLine(QPointF(plank_x, y + 2),
+                                 QPointF(plank_x, y + TILE_SIZE - 2))
+
+        painter.restore()
+
+    def draw_pot(self, painter, x, y):
+        """
+        Рисует котелок, который стоит на костре прямо на карте.
+
+        Пока в котелке варится блюдо, над ним поднимается пар: по карте
+        видно, что готовка идёт, а не спрятана где-то в меню.
+        """
+        painter.save()
+
+        cx = x + TILE_SIZE // 2
+        cy = y + TILE_SIZE // 2 + 3
+        half = TILE_SIZE * 0.26
+
+        # Котёл с крышкой и двумя ручками
+        painter.setPen(QPen(POT_DARK, 2))
+        painter.setBrush(POT_COLOR)
+        painter.drawEllipse(QRectF(cx - half, cy - half * 0.8,
+                                   half * 2, half * 1.6))
+
+        painter.drawLine(QPointF(cx - half * 1.5, cy - half * 0.2),
+                         QPointF(cx - half, cy - half * 0.2))
+        painter.drawLine(QPointF(cx + half, cy - half * 0.2),
+                         QPointF(cx + half * 1.5, cy - half * 0.2))
+        painter.drawLine(QPointF(cx - half * 0.7, cy - half * 0.8),
+                         QPointF(cx + half * 0.7, cy - half * 0.8))
+
+        if self.cooking is not None:
+            self.draw_steam(painter, cx, cy - half * 0.9)
+
+        painter.restore()
+
+    def draw_steam(self, painter, cx, top_y):
+        """
+        Рисует пар над котелком: три струйки, которые чуть покачиваются.
+
+        Покачивание берётся из таймера готовки, поэтому пар «дышит» всё
+        время, пока блюдо варится на костре.
+        """
+        painter.save()
+
+        painter.setBrush(Qt.NoBrush)
+        painter.setPen(QPen(STEAM_COLOR, 2, Qt.SolidLine, Qt.RoundCap))
+
+        phase = (max(0, self.cook_timer.remainingTime()) // 250) % 3
+        for index in range(3):
+            base_x = cx + (index - 1) * TILE_SIZE * 0.16
+            sway = ((index + phase) % 3 - 1) * 2
+            path = QPainterPath(QPointF(base_x, top_y))
+            path.quadTo(QPointF(base_x + 4, top_y - 5),
+                        QPointF(base_x + sway, top_y - 10))
+            painter.drawPath(path)
+
+        painter.restore()
+
+    def draw_player(self, painter, screen_row, screen_col):
+        """Рисует иконку человечка."""
+        painter.save()
+
+        cx = screen_col * TILE_SIZE + TILE_SIZE // 2
+        cy = screen_row * TILE_SIZE + TILE_SIZE // 2
+
+        painter.setPen(QPen(PLAYER_LINE, 2))
+        painter.setBrush(PLAYER_BODY)
+        painter.drawEllipse(QPoint(cx, cy), TILE_SIZE // 2 - 4,
+                            TILE_SIZE // 2 - 4)
+
+        # Голова, туловище, руки и ноги
+        painter.setBrush(PLAYER_LINE)
+        painter.drawEllipse(QPoint(cx, cy - 8), 3, 3)
+        painter.setBrush(Qt.NoBrush)
+        painter.drawLine(cx, cy - 4, cx, cy + 6)
+        painter.drawLine(cx - 6, cy, cx + 6, cy)
+        painter.drawLine(cx, cy + 6, cx - 5, cy + 13)
+        painter.drawLine(cx, cy + 6, cx + 5, cy + 13)
+
+        # Стрелка, показывающая, куда смотрит человечек (туда же — удар)
+        drow, dcol = self.facing
+        tip = QPointF(cx + dcol * (TILE_SIZE // 2 + 2),
+                      cy + drow * (TILE_SIZE // 2 + 2))
+        base = QPointF(cx + dcol * (TILE_SIZE // 2 - 6),
+                       cy + drow * (TILE_SIZE // 2 - 6))
+        side = QPointF(-drow * 5, dcol * 5)
+
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(COLOR_MESSAGE)
+        painter.drawPolygon(QPolygonF([tip, base + side, base - side]))
+
+        painter.restore()
+
+    def draw_pirate(self, painter, screen_row, screen_col, health):
+        """Рисует пирата: красный человечек с банданой и полоской здоровья."""
+        painter.save()
+
+        cx = screen_col * TILE_SIZE + TILE_SIZE // 2
+        cy = screen_row * TILE_SIZE + TILE_SIZE // 2
+        radius = TILE_SIZE // 2 - 4
+
+        # Туловище пирата
+        painter.setPen(QPen(PIRATE_DARK, 2))
+        painter.setBrush(PIRATE_BODY)
+        painter.drawEllipse(QPoint(cx, cy), radius, radius)
+
+        # Бандана и глаза
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(PIRATE_DARK)
+        painter.drawRect(cx - radius, cy - radius + 2, radius * 2, 5)
+        painter.setBrush(QColor(245, 240, 230))
+        painter.drawEllipse(QPoint(cx - 4, cy + 1), 2, 2)
+        painter.drawEllipse(QPoint(cx + 4, cy + 1), 2, 2)
+
+        # Сабля в руке
+        painter.setPen(QPen(STEEL_COLOR, 3, Qt.SolidLine, Qt.RoundCap))
+        painter.drawLine(QPointF(cx + 9, cy + 5), QPointF(cx + 16, cy - 5))
+
+        # Полоска здоровья пирата
+        self.draw_health_bar(painter, cx - radius, screen_row * TILE_SIZE + 3,
+                             radius * 2, 4, health, PIRATE_HEALTH, PIRATE_HP)
+
+        painter.restore()
+
+    def draw_health_bar(self, painter, x, y, width, height,
+                        value, maximum, color=None):
+        """
+        Рисует полоску здоровья.
+
+        У человечка цвет зависит от того, сколько здоровья осталось
+        (зелёный, жёлтый или красный), у пиратов цвет задаётся явно.
+        """
+        ratio = max(0.0, min(1.0, value / float(maximum)))
+
+        if color is None:
+            if ratio > 0.6:
+                color = COLOR_HP_OK
+            elif ratio > 0.3:
+                color = COLOR_HP_MID
+            else:
+                color = COLOR_HP_LOW
+
+        painter.save()
+
+        painter.setPen(QPen(QColor(90, 96, 112)))
+        painter.setBrush(QColor(44, 48, 60))
+        painter.drawRect(x, y, width, height)
+
+        if ratio > 0:
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(color)
+            painter.drawRect(x + 1, y + 1,
+                             int((width - 2) * ratio), height - 2)
+
+        painter.restore()
+
+    def draw_game_over(self, painter):
+        """
+        Затемняет карту и показывает итог игры.
+
+        Если человечек спасся с острова (уплыл на плоту или подал сигнал
+        костром), заголовок рассказывает, как именно; если его одолели
+        пираты — игра заканчивается проигрышем.
+        """
+        painter.save()
+
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QColor(10, 12, 18, 200))
+        painter.drawRect(0, 0, self.width(), VIEW_ROWS * TILE_SIZE)
+
+        if self.won:
+            title = WIN_TITLES.get(self.win_reason, "Человечек спасся с острова!")
+        else:
+            title = "Пираты одолели человечка!"
+
+        painter.setPen(QPen(COLOR_MESSAGE))
+        painter.setFont(QFont("DejaVu Sans", 18, QFont.Bold))
+        painter.drawText(QRectF(0, 0, self.width(), VIEW_ROWS * TILE_SIZE),
+                         Qt.AlignCenter | Qt.TextWordWrap,
+                         f"{title}\n\n"
+                         f"Повержено пиратов: {self.defeated}\n"
+                         f"Заготовлено брёвен: {self.wood_collected}\n"
+                         f"Приготовлено блюд: {self.cooked}\n"
+                         f"Сытно поедено: {self.meals}\n"
+                         f"Поймано рыбы: {self.fish_caught}\n"
+                         f"Шагов сделано: {self.steps}\n\n"
+                         "R — начать заново\n"
+                         "Q — выйти из игры")
+
+        painter.restore()
+
+    def draw_banana(self, painter, cx, cy, size):
+        """
+        Рисует банан — жёлтый полумесяц с коричневым кончиком.
+
+        (cx, cy) — центр банана, size — его длина в пикселях.
+        """
+        painter.save()
+
+        half = size / 2.0
+        left = QPointF(cx - half, cy + half * 0.5)     # левый кончик
+        right = QPointF(cx + half, cy - half * 0.1)    # правый кончик
+
+        # Полумесяц: две дуги между кончиками с разным прогибом
+        path = QPainterPath(left)
+        path.quadTo(QPointF(cx, cy + half * 1.4), right)   # нижняя дуга
+        path.quadTo(QPointF(cx, cy + half * 0.2), left)    # верхняя дуга
+        path.closeSubpath()
+
+        painter.setBrush(BANANA_COLOR)
+        painter.setPen(QPen(BANANA_BORDER, max(1.0, size / 12.0)))
+        painter.drawPath(path)
+
+        # Коричневый кончик стебля
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(BANANA_TIP)
+        painter.drawEllipse(left, size * 0.12, size * 0.12)
+
+        painter.restore()
+
+    def draw_fish(self, painter, cx, cy, size):
+        """
+        Рисует сырую рыбу — голубое тельце, хвост, плавник и глазик.
+
+        (cx, cy) — центр рыбы, size — её длина в пикселях.
+        """
+        painter.save()
+
+        half = size / 2.0
+        body = QRectF(cx - half * 0.7, cy - size * 0.2,
+                      size * 0.8, size * 0.4)
+
+        # Хвост — треугольник слева от тельца
+        tail = QPolygonF([QPointF(body.left(), cy),
+                          QPointF(body.left() - half * 0.35, cy - size * 0.22),
+                          QPointF(body.left() - half * 0.35, cy + size * 0.22)])
+
+        painter.setBrush(FISH_COLOR)
+        painter.setPen(QPen(FISH_BORDER, max(1.0, size / 12.0)))
+        painter.drawPolygon(tail)
+        painter.drawEllipse(body)
+
+        # Плавник сверху
+        painter.drawLine(QPointF(cx - half * 0.1, body.top()),
+                         QPointF(cx + half * 0.1, body.top() - size * 0.16))
+
+        # Глаз
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(FISH_EYE)
+        eye = QPointF(body.right() - size * 0.15, cy - size * 0.04)
+        painter.drawEllipse(eye, size * 0.05, size * 0.05)
+
+        painter.restore()
+
+    def draw_dish(self, painter, cx, cy, size, dish):
+        """
+        Рисует готовое блюдо — тарелку с содержимым цвета блюда.
+
+        (cx, cy) — центр тарелки, size — её диаметр в пикселях.
+        """
+        painter.save()
+
+        radius = size / 2.0
+        painter.setBrush(QColor(232, 236, 244))
+        painter.setPen(QPen(QColor(120, 130, 150), max(1.0, size / 12.0)))
+        painter.drawEllipse(QRectF(cx - radius, cy - radius, size, size))
+
+        inner = radius * 0.55
+        plate = QRectF(cx - inner, cy - inner, inner * 2, inner * 2)
+
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(DISH_COLORS.get(dish, COLOR_MESSAGE))
+        painter.drawEllipse(plate)
+
+        painter.restore()
+
+    def draw_weapon(self, painter, cx, cy, size, weapon):
+        """
+        Рисует лежащее на земле оружие: палку, копьё или саблю.
+
+        (cx, cy) — центр оружия, size — его длина в пикселях.
+        """
+        painter.save()
+
+        half = size / 2.0
+        handle = QPointF(cx - half, cy + half * 0.8)     # рукоятка
+        point = QPointF(cx + half, cy - half * 0.8)      # остриё
+        thick = max(3.0, size / 7.0)                     # толщина линий
+
+        if weapon == STICK:
+            # Палка — просто деревянная палочка
+            painter.setPen(QPen(WOOD_COLOR, thick, Qt.SolidLine, Qt.RoundCap))
+            painter.drawLine(handle, point)
+
+        elif weapon == SPEAR:
+            # Копьё — деревянное древко и серый металлический наконечник
+            middle = QPointF(handle.x() + (point.x() - handle.x()) * 0.7,
+                             handle.y() + (point.y() - handle.y()) * 0.7)
+
+            painter.setPen(QPen(WOOD_COLOR, thick, Qt.SolidLine, Qt.RoundCap))
+            painter.drawLine(handle, middle)
+
+            painter.setPen(QPen(STEEL_COLOR, thick, Qt.SolidLine, Qt.RoundCap))
+            painter.drawLine(middle, point)
+
+        elif weapon == SABER:
+            # Сабля — изогнутый стальной клинок и короткая рукоятка
+            blade = QPainterPath(handle)
+            blade.quadTo(QPointF(cx, cy - half * 1.5), point)
+
+            painter.setBrush(Qt.NoBrush)
+            painter.setPen(QPen(STEEL_COLOR, thick, Qt.SolidLine, Qt.RoundCap))
+            painter.drawPath(blade)
+
+            painter.setPen(QPen(WOOD_COLOR, thick, Qt.SolidLine, Qt.RoundCap))
+            painter.drawLine(handle, QPointF(handle.x() + 4, handle.y() - 4))
+
+        painter.restore()
+
+    def draw_inventory_icon(self, painter, item, cx, cy, size):
+        """
+        Рисует иконку предмета из сумки.
+
+        Для каждого предмета своя картинка: банан, рыба, бревно, оружие
+        или готовое блюдо на тарелке.
+        """
+        if item == BANANA:
+            self.draw_banana(painter, cx, cy, size)
+        elif item == FISH:
+            self.draw_fish(painter, cx, cy, size)
+        elif item == LOG:
+            self.draw_log(painter, cx, cy, size)
+        elif item in WEAPON_DAMAGE:
+            self.draw_weapon(painter, cx, cy, size, item)
+        elif item in DISH_HEAL:
+            self.draw_dish(painter, cx, cy, size, item)
+
+    def draw_log(self, painter, cx, cy, size):
+        """
+        Рисует бревно — коричневый кругляш со светлым срезом на торце.
+
+        (cx, cy) — центр бревна, size — его длина в пикселях.
+        """
+        painter.save()
+
+        half = size / 2.0
+        body = QRectF(cx - half, cy - size * 0.22, size, size * 0.44)
+
+        painter.setBrush(LOG_COLOR)
+        painter.setPen(QPen(LOG_BORDER, max(1.0, size / 12.0)))
+        painter.drawRect(body)
+
+        # Светлый срез дерева на правом торце
+        painter.setBrush(QColor(196, 160, 108))
+        painter.drawEllipse(QRectF(cx + half - size * 0.2, cy - size * 0.22,
+                                   size * 0.2, size * 0.44))
+
+        painter.restore()
+
+    def draw_inventory_slots(self, painter, top_y):
+        """
+        Рисует сумку прямо на карте: ряд слотов с иконками и числами.
+
+        Выбранный слот подсвечен, а справа видно, что даёт предмет.
+        Пустые слоты остаются рамками — по ним видно, сколько места
+        в сумке ещё осталось.
+        """
+        painter.save()
+
+        painter.setPen(QPen(COLOR_TEXT))
+        painter.setFont(QFont("DejaVu Sans", 10))
+        painter.drawText(QPoint(14, top_y + 98), "Сумка:")
+
+        label = "Сумка: "
+        items = self.inventory_order()
+        selected = self.inv_cursor % len(items) if items else -1
+        slot_size = INVENTORY_SLOT_SIZE
+        step = slot_size + 4
+        left = 14 + painter.fontMetrics().horizontalAdvance(label)
+
+        for index in range(INVENTORY_SLOTS):
+            x = left + index * step
+            if x + slot_size > self.width() - 8:
+                break
+
+            chosen = index == selected
+            painter.setPen(QPen(COLOR_SLOT, 1))
+            painter.setBrush(COLOR_SLOT_BG if chosen else COLOR_SLOT_EMPTY)
+            painter.drawRect(x, top_y + 80, slot_size, slot_size)
+
+            if index >= len(items):
+                continue
+
+            item = items[index]
+            self.draw_inventory_icon(painter, item, x + slot_size / 2.0,
+                                     top_y + 93, slot_size * 0.62)
+
+            count = self.inventory.get(item, 0)
+            if count > 1:
+                painter.setPen(QPen(COLOR_TEXT))
+                painter.setFont(QFont("DejaVu Sans", 7))
+                painter.drawText(QRectF(x, top_y + 96, slot_size - 2, 12),
+                                 Qt.AlignRight, str(count))
+                painter.setFont(QFont("DejaVu Sans", 10))
+
+        # Что даёт предмет в выбранном слоте
+        if items:
+            painter.setPen(QPen(COLOR_MESSAGE))
+            painter.drawText(QPoint(left + INVENTORY_SLOTS * step + 8,
+                                    top_y + 98),
+                             f"Выбрано: {self.item_hint(self.selected_item())}")
+
+        painter.restore()
+
+    def draw_inventory(self, painter):
+        """
+        Рисует большую сумку поверх карты (клавиша I).
+
+        В списке видно каждый предмет, сколько его и что он даёт, а выбранную
+        строку можно использовать (E или Enter). Карта за сумкой темнеет,
+        но игра при этом не останавливается.
+        """
+        painter.save()
+
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QColor(10, 12, 18, 215))
+        painter.drawRect(0, 0, self.width(), VIEW_ROWS * TILE_SIZE)
+
+        painter.setPen(QPen(COLOR_TITLE))
+        painter.setFont(QFont("DejaVu Sans", 13, QFont.Bold))
+        painter.drawText(QPoint(30, 44), "СУМКА ЧЕЛОВЕЧКА")
+
+        painter.setPen(QPen(COLOR_HINT))
+        painter.setFont(QFont("DejaVu Sans", 9))
+        painter.drawText(QPoint(30, 64),
+                         "← → или A D — выбрать, 1..9 — слот, "
+                         "E или Enter — использовать, I — закрыть")
+
+        items = self.inventory_order()
+        if not items:
+            painter.setPen(QPen(COLOR_TEXT))
+            painter.setFont(QFont("DejaVu Sans", 11))
+            painter.drawText(QPoint(30, 100),
+                             "Сумка пуста: предметы подбираются шагом "
+                             "по клетке.")
+        else:
+            selected = self.inv_cursor % len(items)
+            for index, item in enumerate(items):
+                y = 100 + index * 26
+
+                if index == selected:
+                    painter.setPen(Qt.NoPen)
+                    painter.setBrush(COLOR_SLOT_BG)
+                    painter.drawRect(24, y - 18, self.width() - 48, 24)
+
+                self.draw_inventory_icon(painter, item, 40, y - 6, 18)
+
+                painter.setPen(QPen(COLOR_MESSAGE if index == selected
+                                    else COLOR_TEXT))
+                painter.setFont(QFont("DejaVu Sans", 11))
+                painter.drawText(QPoint(60, y),
+                                 f"{item} — {self.inventory.get(item, 0)}")
+
+                painter.setPen(QPen(COLOR_HINT))
+                painter.setFont(QFont("DejaVu Sans", 9))
+                painter.drawText(QPoint(330, y), self.item_hint(item))
+
+        painter.restore()
+
+    def draw_panel(self, painter, top_y):
+        """Рисует нижнюю панель: здоровье, оружие, инвентарь и сообщение."""
+        painter.save()
+
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(COLOR_PANEL)
+        painter.drawRect(0, top_y, self.width(), self.height() - top_y)
+
+        painter.setBrush(Qt.NoBrush)
+
+        # Заголовок
+        painter.setPen(QPen(COLOR_TITLE))
+        painter.setFont(QFont("DejaVu Sans", 11, QFont.Bold))
+        painter.drawText(QPoint(14, top_y + 24),
+                         "Карта острова — шаг 7: сумка, готовка, костёр и плот")
+
+        # Здоровье человечка: число и цветная полоска
+        painter.setPen(QPen(COLOR_TEXT))
+        painter.setFont(QFont("DejaVu Sans", 10))
+
+        health_label = f"Здоровье: {self.health}/{PLAYER_MAX_HEALTH}"
+        painter.drawText(QPoint(14, top_y + 48), health_label)
+
+        bar_x = 14 + painter.fontMetrics().horizontalAdvance(health_label) + 14
+        self.draw_health_bar(painter, bar_x, top_y + 39, 180, 12,
+                             self.health, PLAYER_MAX_HEALTH)
+
+        # Оружие в руках человечка и сколько пиратов ещё на острове
+        painter.drawText(QPoint(14, top_y + 70),
+                         f"Оружие: {self.weapon_name()} "
+                         f"(урон {self.attack_damage()})    "
+                         f"Пиратов на карте: {len(self.pirates)}    "
+                         f"Позиция: ({self.player_col}, {self.player_row})    "
+                         f"Шагов: {self.steps}    "
+                         f"Плот: {self.raft_state_text()}")
+
+        # Сумка: слоты с иконками прямо на карте
+        self.draw_inventory_slots(painter, top_y)
+
+        # Сколько брёвен собрано и на что их уже хватает
+        painter.drawText(QPoint(14, top_y + 126), self.wood_progress_text())
+
+        # Готовка: что можно сварить у костра и сколько блюд уже готово
+        painter.drawText(QPoint(14, top_y + 148),
+                         f"Кухня: {self.kitchen_text()}")
+
+        # Сообщение о событии или подсказка по управлению
+        if self.message:
+            painter.setPen(QPen(COLOR_MESSAGE))
+            painter.drawText(QPoint(14, top_y + 170), self.message)
+        else:
+            painter.setPen(QPen(COLOR_HINT))
+            painter.drawText(QPoint(14, top_y + 170),
+                             f"I — сумка, C — котелок, E — съесть.    "
+                             f"Space / F — рубить.    "
+                             f"B — плот или костёр.")
+
+        # Подсказка про плот: он же лодка, поэтому строк про него две
+        painter.setPen(QPen(COLOR_HINT))
+        painter.drawText(QPoint(14, top_y + 192),
+                         f"На плоту: стрелки — грести, G — рыбачить, "
+                         f"шаг на берег — сойти.    R — заново, Q — выход")
+
+        painter.restore()

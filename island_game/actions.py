@@ -1,0 +1,611 @@
+# -*- coding: utf-8 -*-
+"""
+Действия человечка на карте: бой с пиратами, рубка деревьев, сборка
+плота и сигнального костра, рыбалка с плота, готовка у костра, еда,
+ход пиратов и завершение игры.
+"""
+
+import random
+
+from .config import *                # noqa: F401,F403
+from .texts import *                 # noqa: F401,F403
+from .world import *                 # noqa: F401,F403
+
+
+class ActionMixin:
+    """Бой, рубка, плот, костёр, готовка и еда человечка."""
+
+    # -----------------------------------------------------------------
+    # Пираты, оружие и бой
+    # -----------------------------------------------------------------
+    def pirate_at(self, row, col):
+        """Возвращает пирата, который стоит на клетке (строка, столбец)."""
+        for pirate in self.pirates:
+            if pirate["row"] == row and pirate["col"] == col:
+                return pirate
+        return None
+
+    def weapon_name(self):
+        """Название лучшего оружия в инвентаре (или «кулаки», если оружия нет)."""
+        best_name = "кулаки"
+        best_damage = PUNCH_DAMAGE
+
+        for item in self.inventory:
+            if WEAPON_DAMAGE.get(item, 0) > best_damage:
+                best_name = item
+                best_damage = WEAPON_DAMAGE[item]
+
+        return best_name
+
+    def attack_damage(self):
+        """Урон человечка: лучшим оружием из инвентаря или кулаками."""
+        damages = [PUNCH_DAMAGE]
+        damages += [WEAPON_DAMAGE[item] for item in self.inventory
+                    if item in WEAPON_DAMAGE]
+        return max(damages)
+
+    def ready_to_attack(self):
+        """Разрешает следующий удар (вызывается после небольшой паузы)."""
+        self.attack_ready = True
+
+    def attack(self, drow, dcol):
+        """
+        Бьёт или рубит в направлении (drow, dcol).
+
+        Если на клетке стоит пират — человечек бьёт его, если растёт
+        дерево — рубит дерево, а если там пусто — бьёт воздух.
+        """
+        if self.game_over:
+            return False
+
+        self.facing = (drow, dcol)
+        row = self.player_row + drow
+        col = self.player_col + dcol
+        pirate = self.pirate_at(row, col)
+        tree_strength = self.trees.get((row, col))
+
+        if pirate is None and tree_strength is None:
+            self.set_message("Здесь никого нет — удар пришёлся по воздуху.")
+            return False
+
+        if not self.attack_ready:
+            self.set_message("Вы ещё не успели замахнуться...")
+            return False
+
+        self.attack_ready = False
+        self.attack_timer.start()
+
+        if pirate is not None:
+            return self.hit_pirate(pirate, row, col)
+
+        return self.chop_tree(row, col, tree_strength)
+
+    def hit_pirate(self, pirate, row, col):
+        """
+        Бьёт пирата: отнимает здоровье, а когда оно кончится —
+        убирает пирата с карты и оставляет на его месте банан.
+        """
+        damage = self.attack_damage()
+        pirate["health"] -= damage
+
+        if pirate["health"] <= 0:
+            self.pirates = [other for other in self.pirates if other is not pirate]
+            self.defeated += 1
+
+            if (row, col) not in self.items:
+                self.items[(row, col)] = BANANA
+
+            if self.pirates:
+                self.set_message(f"Пират повержен! Осталось пиратов: "
+                                 f"{len(self.pirates)}. На месте боя лежит банан.")
+            else:
+                self.set_message("Все пираты повержены! "
+                                 "Теперь можно спокойно собирать бананы.")
+        else:
+            self.set_message(f"Удар ({self.weapon_name()}): −{damage} здоровья. "
+                             f"У пирата осталось {pirate['health']}.")
+
+        self.update()
+        return True
+
+    def chop_tree(self, row, col, strength):
+        """
+        Рубит дерево: отнимает у него прочность, а срубленное дерево
+        открывает проход и даёт брёвна.
+
+        Брёвна нужны и для сигнального костра, и для плота. Топором
+        дерево валится втрое быстрее, чем палкой или кулаками.
+        """
+        damage = self.attack_damage()
+        if self.weapon_name() == AXE:
+            damage *= AXE_TREE_BONUS
+
+        left = strength - damage
+
+        if left > 0:
+            self.trees[(row, col)] = left
+            self.set_message(f"Удар ({self.weapon_name()}): −{damage} прочности. "
+                             f"Дерево ещё стоит: осталось {left}.")
+            self.update()
+            return True
+
+        # Дерево срублено: клетка становится травой, а человечек
+        # забирает брёвна в инвентарь
+        self.trees.pop((row, col), None)
+        self.world[row][col] = GRASS
+        self.inventory[LOG] = self.inventory.get(LOG, 0) + LOGS_PER_TREE
+        self.wood_collected += LOGS_PER_TREE
+
+        self.set_message(f"Дерево срублено! Получено {LOGS_PER_TREE} "
+                         f"{log_word(LOGS_PER_TREE)}. В инвентаре: "
+                         f"{self.inventory_text()}")
+        self.update()
+        return True
+
+    # -----------------------------------------------------------------
+    # Сборка плота и сигнального костра
+    # -----------------------------------------------------------------
+    def logs_in_inventory(self):
+        """Сколько брёвен лежит у человечка в инвентаре."""
+        return self.inventory.get(LOG, 0)
+
+    def take_logs(self, count):
+        """Забирает брёвна из инвентаря на постройку."""
+        left = self.logs_in_inventory() - count
+        if left > 0:
+            self.inventory[LOG] = left
+        else:
+            self.inventory.pop(LOG, None)
+        return left
+
+    def build(self):
+        """
+        Строительство по клавише B.
+
+        В лагере (на клетке с костром) брёвна складываются в сигнальный
+        костёр, а на берегу — в плот: на плоту человечек гребёт по морю
+        и уплывает домой.
+        """
+        if self.game_over:
+            return False
+
+        if self.world[self.player_row][self.player_col] == FIRE:
+            return self.build_signal_fire()
+
+        return self.build_raft()
+
+    def build_raft(self):
+        """
+        Собирает плот из брёвен на морской клетке перед человечком.
+
+        Плот строят у самой воды: клетка, в которую смотрит человечек,
+        должна быть морем. Готовый плот остаётся на воде, и по нему
+        пираты ходить не могут — уплыть можно, только шагнув в плот.
+        """
+        if self.game_over:
+            return False
+
+        if self.raft_spot is not None:
+            self.set_message("Плот уже собран — шагните в него, "
+                             "чтобы взойти на борт.")
+            return False
+
+        if self.facing not in sea_neighbors(self.world, self.player_row,
+                                            self.player_col):
+            self.set_message("Плот собирают у самой воды: встаньте на пляж "
+                             "и повернитесь к морю.")
+            return False
+
+        logs = self.logs_in_inventory()
+        if logs < RAFT_LOGS:
+            self.set_message(f"Для плота нужно {RAFT_LOGS} "
+                             f"{log_word(RAFT_LOGS)}, а у человечка только "
+                             f"{logs} {log_word(logs)}.")
+            return False
+
+        drow, dcol = self.facing
+        row = self.player_row + drow
+        col = self.player_col + dcol
+
+        self.take_logs(RAFT_LOGS)
+        self.world[row][col] = RAFT
+        self.raft_spot = (row, col)
+
+        self.set_message(f"Плот собран из {RAFT_LOGS} брёвен! "
+                         f"Шагните в него, чтобы взойти на борт "
+                         f"и грести по морю.")
+        self.update()
+        return True
+
+    def board_raft(self, row, col):
+        """
+        Человечек забирается на собранный плот и становится на борт.
+
+        С плота можно грести по любой морской клетке, рыбачить (G) и сойти
+        обратно на берег. За краем карты человечек уплывает домой — победа.
+        """
+        if self.game_over:
+            return False
+
+        self.on_raft = True
+        self.player_row = row
+        self.player_col = col
+        self.raft_spot = (row, col)
+        self.steps += 1
+
+        self.set_message("Человечек взошёл на плот. Гребите стрелками по "
+                         "морю, G — поймать рыбу, шаг на берег — сойти "
+                         "на сушу, за край карты — уплыть домой.")
+        self.update()
+        return True
+
+    def sail_to(self, row, col):
+        """
+        Гребёт на плоту к морской клетке: плот плывёт вместе с человечком.
+
+        Клетка, с которой плот уплыл, снова становится водой, поэтому плот
+        всегда находится там, где стоит человечек.
+        """
+        if not self.on_raft:
+            return False
+
+        self.world[self.player_row][self.player_col] = WATER
+        self.world[row][col] = RAFT
+        self.player_row = row
+        self.player_col = col
+        self.raft_spot = (row, col)
+        self.steps += 1
+
+        self.update()
+        return True
+
+    def sail_away(self):
+        """
+        Плот выходит за край карты — человечек уплывает домой (победа).
+
+        Остров остался позади: дальше начинается открытое море, по которому
+        человечек доберётся до дома.
+        """
+        self.finish_game("Человечек уплыл на плоту за край карты и добрался "
+                         "домой! R — сыграть снова.",
+                         won=True, reason=WIN_RAFT)
+        return True
+
+    def fish_from_raft(self):
+        """
+        Рыбалка по клавише G: с плота человечек забрасывает удочку в море.
+
+        Рыбачить можно только с плота — с берега рыба пугается. Иногда
+        рыба срывается с крючка, тогда человечек остаётся без улова.
+        """
+        if self.game_over:
+            return False
+
+        on_water = self.world[self.player_row][self.player_col] == RAFT
+        if not (self.on_raft and on_water):
+            self.set_message("Рыбачат с плота: соберите плот (B у моря), "
+                             "взойдите на него и забросьте удочку (G).")
+            return False
+
+        if random.random() < FISHING_LUCK:
+            self.inventory[FISH] = self.inventory.get(FISH, 0) + 1
+            self.fish_caught += 1
+
+            count = self.inventory[FISH]
+            self.set_message(f"Рыба клюнула! В сумке {count} "
+                             f"{fish_word(count)} — её варят у костра (C).")
+            self.update()
+            return True
+
+        self.set_message("Рыба сорвалась с крючка — попробуйте ещё раз.")
+        self.update()
+        return False
+
+    def build_signal_fire(self):
+        """
+        Складывает сигнальный костёр в лагере, когда брёвен достаточно.
+
+        Дым костра видит корабль, и за человечком приходят спасатели:
+        это победа. Складывать костёр можно только в лагере, на клетке
+        с костром.
+        """
+        if self.game_over:
+            return False
+
+        logs = self.logs_in_inventory()
+        if logs < SIGNAL_FIRE_LOGS:
+            self.set_message(f"Для сигнального костра нужно "
+                             f"{SIGNAL_FIRE_LOGS} {log_word(SIGNAL_FIRE_LOGS)}, "
+                             f"а у человечка только {logs} {log_word(logs)}. "
+                             f"Принесите в лагерь брёвна.")
+            return False
+
+        self.take_logs(SIGNAL_FIRE_LOGS)
+        self.signal_fire = True
+        self.finish_game("Спасатели увидели костёр и забрали человечка "
+                         "с острова! R — сыграть снова.",
+                         won=True, reason=WIN_FIRE)
+        return True
+
+    # -----------------------------------------------------------------
+    # Готовка прямо на карте: котелок на костре, рецепты и еда
+    # -----------------------------------------------------------------
+    def take_items(self, ingredients):
+        """Забирает продукты из инвентаря: {продукт: сколько штук}."""
+        for item, count in ingredients.items():
+            left = self.inventory.get(item, 0) - count
+            if left > 0:
+                self.inventory[item] = left
+            else:
+                self.inventory.pop(item, None)
+
+    def available_recipe(self):
+        """
+        Возвращает самое сытное блюдо, на которое хватает продуктов.
+
+        Рецепты (RECIPES) идут от сытных к простым, поэтому первое
+        подходящее — самое полезное, а None означает «готовить не из чего».
+        """
+        for recipe in RECIPES:
+            if all(self.inventory.get(item, 0) >= count
+                   for item, count in recipe["ingredients"].items()):
+                return recipe
+        return None
+
+    def best_dish(self):
+        """Возвращает самое сытное готовое блюдо из сумки (или None)."""
+        dishes = [dish for dish in DISH_HEAL if self.inventory.get(dish, 0) > 0]
+        if not dishes:
+            return None
+        return max(dishes, key=lambda dish: DISH_HEAL[dish])
+
+    def fire_tile(self):
+        """
+        Возвращает клетку костра, у которой человечек может готовить.
+
+        Костёр — это плита прямо на карте: готовить можно, стоя на клетке
+        с костром или рядом с ней, глядя на огонь. Если костра ни на своей
+        клетке, ни перед человечком нет, возвращает None.
+        """
+        if self.world[self.player_row][self.player_col] == FIRE:
+            return (self.player_row, self.player_col)
+
+        drow, dcol = self.facing
+        row = self.player_row + drow
+        col = self.player_col + dcol
+        if not (0 <= row < len(self.world)):
+            return None
+        if not (0 <= col < len(self.world[row])):
+            return None
+        if self.world[row][col] == FIRE:
+            return (row, col)
+        return None
+
+    def cook_left_seconds(self):
+        """Сколько секунд блюду ещё вариться в котелке на костре."""
+        if self.cooking is None:
+            return 0
+
+        # remainingTime() у Qt иногда чуть больше интервала, поэтому
+        # показываем не больше, чем блюдо варится всего
+        left = self.cook_timer.remainingTime()
+        if left < 0 or left > COOK_TIME_MS:
+            left = COOK_TIME_MS
+        return max(1, (left + 999) // 1000)
+
+    def cook(self):
+        """
+        Готовка по клавише C: человечек ставит котелок на костёр.
+
+        Костёр — плита прямо на карте: готовить можно, стоя на его клетке
+        или рядом с ним, глядя на огонь. Продукты и бревно на огонь
+        списываются сразу, а блюдо варится COOK_TIME_MS миллисекунд: пока
+        над котелком поднимается пар, в панели видно, что варится, а потом
+        блюдо само попадает в инвентарь (см. finish_cooking).
+        """
+        if self.game_over:
+            return False
+
+        if self.cooking is not None:
+            dish = self.cooking["dish"]
+            self.set_message(f"В котелке уже варится «{dish}» — осталось "
+                             f"{self.cook_left_seconds()} с.")
+            return False
+
+        if self.fire_tile() is None:
+            self.set_message("Готовят прямо на карте, у костра: встаньте "
+                             "на клетку с огнём или повернитесь к нему.")
+            return False
+
+        logs = self.logs_in_inventory()
+        if logs < COOK_LOGS:
+            self.set_message(f"Для огня под блюдо нужно {COOK_LOGS} "
+                             f"{log_word(COOK_LOGS)}, а у человечка только "
+                             f"{logs} {log_word(logs)}. Срубите дерево.")
+            return False
+
+        recipe = self.available_recipe()
+        if recipe is None:
+            self.set_message("Готовить не из чего: нужны бананы или сырая "
+                             "рыба. Поищите продукты на острове.")
+            return False
+
+        self.take_items(recipe["ingredients"])
+        self.take_logs(COOK_LOGS)
+        self.cooking = recipe
+        self.cook_timer.start()
+
+        self.set_message(f"Котелок на костре: варится «{recipe['dish']}» из "
+                         f"{ingredients_text(recipe['ingredients'])}. "
+                         f"Будет готово через {COOK_TIME_MS // 1000} с.")
+        self.update()
+        return True
+
+    def finish_cooking(self):
+        """
+        Снимает готовое блюдо с костра (вызывается по таймеру готовки).
+
+        Котелок стоит на костре прямо на карте, поэтому блюдо доварится,
+        даже если человечек успел отойти по делам.
+        """
+        if self.cooking is None:
+            return False
+
+        recipe = self.cooking
+        self.cooking = None
+        self.cook_timer.stop()
+
+        dish = recipe["dish"]
+        self.inventory[dish] = self.inventory.get(dish, 0) + 1
+        self.cooked += 1
+
+        self.set_message(f"Готово: {dish}! Съешьте его (E) — это "
+                         f"+{recipe['heal']} здоровья.")
+        self.update()
+        return True
+
+    def eat_dish(self, dish):
+        """
+        Съедает готовое блюдо и возвращает здоровье по его рецепту.
+
+        Так ест и клавиша E (самое сытное блюдо), и сумка, где человечек
+        выбирает блюдо сам.
+        """
+        if self.game_over or self.inventory.get(dish, 0) <= 0:
+            return False
+
+        self.take_items({dish: 1})
+        heal = DISH_HEAL[dish]
+        self.health = min(PLAYER_MAX_HEALTH, self.health + heal)
+        self.meals += 1
+
+        self.set_message(f"Съедено: {dish} (+{heal} здоровья). "
+                         f"Здоровье: {self.health}/{PLAYER_MAX_HEALTH}.")
+        self.update()
+        return True
+
+    def eat_raw_banana(self):
+        """Съедает сырой банан: он сытный мало, но немного подкрепляет."""
+        if self.game_over or self.inventory.get(BANANA, 0) <= 0:
+            return False
+
+        self.take_items({BANANA: 1})
+        self.health = min(PLAYER_MAX_HEALTH, self.health + RAW_BANANA_HEAL)
+        self.meals += 1
+
+        self.set_message(f"Сырой банан — так себе еда (+{RAW_BANANA_HEAL} "
+                         f"здоровья). У костра из бананов выйдет сытнее. "
+                         f"Здоровье: {self.health}/{PLAYER_MAX_HEALTH}.")
+        self.update()
+        return True
+
+    def eat(self):
+        """
+        Еда по клавише E: человечек съедает самое сытное готовое блюдо.
+
+        Готовое блюдо возвращает столько здоровья, сколько записано в
+        рецепте. Если блюд нет, можно съесть сырой банан — он сытный мало,
+        а сырую рыбу есть нельзя: её сначала варят на костре.
+        """
+        if self.game_over:
+            return False
+
+        dish = self.best_dish()
+        if dish is not None:
+            return self.eat_dish(dish)
+
+        if self.inventory.get(BANANA, 0) > 0:
+            return self.eat_raw_banana()
+
+        if self.inventory.get(FISH, 0) > 0:
+            self.set_message(FISH_RAW_REFUSAL)
+            return False
+
+        self.set_message("В сумке нет еды: поищите бананы под пальмами "
+                         "и рыбу на берегу.")
+        return False
+
+    def hurt_player(self, amount, message):
+        """Отнимает здоровье у человечка и проверяет, не проиграл ли он."""
+        self.health = max(0, self.health - amount)
+
+        if self.health <= 0:
+            self.finish_game()
+        else:
+            self.set_message(message)
+
+    def on_pirate_timer(self):
+        """
+        Ход пиратов: каждый пират либо бьёт человечка, либо идёт к нему.
+
+        Пират замечает человечка в радиусе PIRATE_ALERT_RADIUS и обходит
+        деревья и скалы по кратчайшему пути, а пока не заметил — бродит
+        по острову.
+        """
+        if self.game_over:
+            return
+
+        player = (self.player_row, self.player_col)
+        hits = 0
+
+        for pirate in self.pirates:
+            position = (pirate["row"], pirate["col"])
+
+            # Пират стоит рядом с человечком — он бьёт, а не идёт
+            if manhattan(position, player) == 1:
+                hits += 1
+                continue
+
+            # На клетку человечка и на других пиратов заходить нельзя,
+            # но своя собственная клетка пирату не мешает
+            blocked = {player}
+            blocked.update((other["row"], other["col"]) for other in self.pirates
+                           if other is not pirate)
+
+            if manhattan(position, player) <= PIRATE_ALERT_RADIUS:
+                step = next_step_towards(self.world, position, player, blocked)
+            else:
+                step = patrol_step(self.world, position, blocked)
+
+            if step is not None:
+                pirate["row"], pirate["col"] = step
+
+        if hits == 1:
+            self.hurt_player(PIRATE_DAMAGE,
+                             f"Пират ударил вас саблей! −{PIRATE_DAMAGE} здоровья.")
+        elif hits:
+            self.hurt_player(hits * PIRATE_DAMAGE,
+                             f"{hits} пирата окружили вас! "
+                             f"−{hits * PIRATE_DAMAGE} здоровья.")
+        else:
+            self.update()
+
+    def finish_game(self, message=None, won=False, reason=""):
+        """
+        Заканчивает игру: останавливает таймеры и показывает итоговую надпись.
+
+        won=True — человечек спасся с острова (уплыл на плоту или подал
+        сигнал костром), reason говорит, как именно он это сделал:
+        по нему рисуется заголовок на экране победы.
+        """
+        if message is None:
+            message = "Пираты одолели человечка. Нажмите R, чтобы начать заново."
+
+        self.game_over = True
+        self.won = won
+        self.win_reason = reason if won else ""
+        self.pirate_timer.stop()
+        self.timer.stop()
+        self.attack_timer.stop()
+        self.cook_timer.stop()
+        self.message_timer.stop()
+
+        self.cooking = None     # игру человечек заканчивает без котелка
+        self.inventory_open = False     # сумку на экране финала закрываем
+
+        self.move_dx = 0
+        self.move_dy = 0
+        self.message = message
+
+        self.update()
+
