@@ -3,15 +3,46 @@
 Разделы 11-15. Рубка, плот, костёр и экраны победы.
 
 Человечек рубит деревья и получает брёвна, собирает плот
-у моря, плавает на нём, рыбачит, складывает сигнальный
-костёр в лагере и уплывает домой. Здесь же рисуются карта
-с плотом и экраны победы.
+у моря, плавает на нём, рыбачит, перебирается на плоту
+на дальний остров и складывает сигнальный костёр в лагере —
+это единственный путь домой: за край карты на плоту не уплыть.
+Здесь же рисуются карта с плотом и экран победы.
 
 Раздел берёт окно игры и счётчики проверок из общей сцены
 (tests/harness.py), поэтому запускается только через неё.
 """
 
 import island_survival_map as game
+
+
+def east_beach(session):
+    """
+    Ищет на домашнем острове берег: проходимую клетку, за которой
+    на восток сразу море. С такого пляжа человечек и столкнёт плот.
+    """
+    row, col = session.player
+    while session.world.world[row][col + 1] != game.WATER:
+        col += 1
+    return (row, col)
+
+
+def shore_landing(session, island):
+    """
+    Ищет на острове место для причала: берег и морскую клетку рядом.
+
+    Возвращает (берег, вода): с этой морской клетки человечек на плоту
+    сходит на берег острова.
+    """
+    for tile in sorted(island):
+        if session.world.world[tile[0]][tile[1]] not in game.WALKABLE:
+            continue
+
+        water = game.sea_neighbors(session.world.world, *tile)
+        if water:
+            drow, dcol = water[0]
+            return tile, (tile[0] + drow, tile[1] + dcol)
+
+    return None, None
 
 
 def run(session):
@@ -24,7 +55,10 @@ def run(session):
     session.check("топор валит дерево с одного удара",
           game.WEAPON_DAMAGE[game.AXE] * game.AXE_TREE_BONUS >= game.TREE_STRENGTH)
 
-    tree_spot = (8, 7)          # дерево прямо под стартовой клеткой
+    # Дерево прямо под стартовой клеткой: под человечком растёт пальма
+    tree_spot = (session.player[0] + 1, session.player[1])
+    session.check("под стартовой клеткой растёт пальма",
+          session.world.trees.get(tree_spot) is not None, tree_spot)
     session.world.player_row, session.world.player_col = session.player
     session.world.facing = (1, 0)
     session.world.attack_ready = True
@@ -53,7 +87,10 @@ def run(session):
 
     print("12. Сборка плота")
     session.world.reset_game()
-    beach = (7, 11)             # пляж, за которым сразу море
+    beach = east_beach(session)         # пляж, за которым сразу море
+    raft_cell = (beach[0], beach[1] + 1)
+    session.check("берег найден у самой воды",
+          session.world.world[raft_cell[0]][raft_cell[1]] == game.WATER, beach)
     session.world.player_row, session.world.player_col = beach
     session.world.facing = (0, 1)
     session.check("без брёвен плот не собрать", session.world.build() is False)
@@ -62,9 +99,10 @@ def run(session):
 
     session.world.inventory[game.LOG] = game.RAFT_LOGS
     session.check("у моря плот собирается", session.world.build() is True)
-    session.check("плот встал на воду", session.world.world[7][12] == game.RAFT,
-          session.world.world[7][12])
-    session.check("место плота запомнено", session.world.raft_spot == (7, 12))
+    session.check("плот встал на воду",
+          session.world.world[raft_cell[0]][raft_cell[1]] == game.RAFT,
+          session.world.world[raft_cell[0]][raft_cell[1]])
+    session.check("место плота запомнено", session.world.raft_spot == raft_cell)
     session.check("брёвна ушли на плот", game.LOG not in session.world.inventory,
           session.world.inventory)
     session.check("человечек остался на берегу",
@@ -78,11 +116,15 @@ def run(session):
     session.world.inventory[game.LOG] = game.RAFT_LOGS
     session.world.player_row, session.world.player_col = session.player
     session.world.facing = (0, 1)
+    inland = (session.player[0], session.player[1] + 1)
     session.check("в глубине острова плот не собрать", session.world.build() is False)
-    session.check("плот не появился на карте", session.world.world[7][8] != game.RAFT)
+    session.check("плот не появился на карте",
+          session.world.world[inland[0]][inland[1]] != game.RAFT)
 
     print("13. Плот — настоящая лодка")
     session.world.reset_game()
+    beach = east_beach(session)
+    raft_cell = (beach[0], beach[1] + 1)
     session.world.player_row, session.world.player_col = beach
     session.world.facing = (0, 1)
 
@@ -94,14 +136,14 @@ def run(session):
     session.world.inventory[game.LOG] = game.RAFT_LOGS
     session.check("у моря плот собирается", session.world.build() is True)
     session.check("плот встал на воду перед человечком",
-          session.world.world[7][12] == game.RAFT)
+          session.world.world[raft_cell[0]][raft_cell[1]] == game.RAFT)
 
     # Шаг в плот — это посадка на борт, а не конец игры
     session.check("шаг в плот — посадка на борт", session.world.try_move(0, 1) is True)
     session.check("человечек на борту", session.world.on_raft is True)
     session.check("человечек стоит на клетке плота",
-          (session.world.player_row, session.world.player_col) == (7, 12))
-    session.check("место плота запомнено", session.world.raft_spot == (7, 12))
+          (session.world.player_row, session.world.player_col) == raft_cell)
+    session.check("место плота запомнено", session.world.raft_spot == raft_cell)
     session.check("посадка на плот игру не заканчивает", session.world.game_over is False)
     session.check("в панели видно, что человечек на борту",
           "на борту" in session.world.raft_state_text(), session.world.raft_state_text())
@@ -120,29 +162,35 @@ def run(session):
     game.random.random = saved_random
 
     # На плоту человечек гребёт по морю: плот плывёт вместе с ним
+    next_cell = (raft_cell[0], raft_cell[1] + 1)
     session.check("шаг вправо по морю — плот гребёт", session.world.try_move(0, 1) is True)
     session.check("плот уплыл с прежней клетки",
-          session.world.world[7][12] == game.WATER, session.world.world[7][12])
-    session.check("плот стоит на новой клетке", session.world.world[7][13] == game.RAFT,
-          session.world.world[7][13])
-    session.check("место плота обновилось", session.world.raft_spot == (7, 13))
+          session.world.world[raft_cell[0]][raft_cell[1]] == game.WATER,
+          session.world.world[raft_cell[0]][raft_cell[1]])
+    session.check("плот стоит на новой клетке",
+          session.world.world[next_cell[0]][next_cell[1]] == game.RAFT,
+          session.world.world[next_cell[0]][next_cell[1]])
+    session.check("место плота обновилось", session.world.raft_spot == next_cell)
     session.check("человечек плывёт на борту",
-          (session.world.player_row, session.world.player_col) == (7, 13)
+          (session.world.player_row, session.world.player_col) == next_cell
           and session.world.on_raft is True)
 
     session.check("грести можно и назад", session.world.try_move(0, -1) is True)
-    session.check("плот вернулся к берегу", session.world.raft_spot == (7, 12))
-    session.check("человечек вернулся на плот", session.world.world[7][12] == game.RAFT)
+    session.check("плот вернулся к берегу", session.world.raft_spot == raft_cell)
+    session.check("человечек вернулся на плот",
+          session.world.world[raft_cell[0]][raft_cell[1]] == game.RAFT)
 
     # Шаг с плота на берег: человечек сходит на сушу, плот остаётся у берега
     session.check("шаг с плота на берег", session.world.try_move(0, -1) is True)
     session.check("человечек снова на суше", session.world.on_raft is False)
     session.check("человечек встал на берег",
           (session.world.player_row, session.world.player_col) == beach)
-    session.check("плот остался у берега", session.world.raft_spot == (7, 12))
-    session.check("плот стоит на воде", session.world.world[7][12] == game.RAFT)
+    session.check("плот остался у берега", session.world.raft_spot == raft_cell)
+    session.check("плот стоит на воде",
+          session.world.world[raft_cell[0]][raft_cell[1]] == game.RAFT)
     session.check("в панели видно, где плот",
-          "(12, 7)" in session.world.raft_state_text(), session.world.raft_state_text())
+          f"({raft_cell[1]}, {raft_cell[0]})" in session.world.raft_state_text(),
+          session.world.raft_state_text())
 
     # Пираты по воде не ходят, поэтому на плоту человечек в безопасности
     for _ in range(20):
@@ -152,32 +200,79 @@ def run(session):
               for p in session.world.pirates),
           [session.world.world[p["row"]][p["col"]] for p in session.world.pirates])
 
-    # Плот уходит за край карты — человечек уплывает домой
+    # Плот перевозит на дальние острова: пешком туда не дойти
+    islands = game.land_islands(session.world.world)
+    foot = game.reachable_tiles(session.world.world, session.player)
+    far_islands = [island for island in islands if island.isdisjoint(foot)]
+    session.check("на карте есть дальние острова", len(far_islands) >= 3,
+          len(far_islands))
+
+    landing, water_cell = shore_landing(session, far_islands[0])
+    session.check("на дальнем острове есть берег для причала",
+          landing is not None and water_cell is not None, (landing, water_cell))
+    session.world.world[water_cell[0]][water_cell[1]] = game.RAFT
+    session.world.player_row, session.world.player_col = water_cell
+    session.world.on_raft = True
+    session.world.raft_spot = water_cell
+    drow = landing[0] - water_cell[0]
+    dcol = landing[1] - water_cell[1]
+    session.check("человечек причалил к дальнему острову",
+          session.world.try_move(drow, dcol) is True)
+    session.check("человечек сошёл на берег дальнего острова",
+          (session.world.player_row, session.world.player_col) == landing
+          and session.world.on_raft is False)
+    session.check("плот остался на воде у берега",
+          session.world.world[water_cell[0]][water_cell[1]] == game.RAFT)
+    session.check("по дальнему острову можно ходить пешком",
+          len(game.reachable_tiles(session.world.world, landing)) > 1,
+          len(game.reachable_tiles(session.world.world, landing)))
+
+    # У края карты плот дальше не идёт: домой на нём не уплыть
     session.world.reset_game()
     session.world.pirates = []
-    session.world.inventory[game.LOG] = game.RAFT_LOGS
-    session.world.player_row, session.world.player_col = beach
-    session.world.facing = (0, 1)
-    session.world.build()
-    session.world.try_move(0, 1)          # взошёл на плот: (7, 12)
-    session.world.try_move(0, 1)          # (7, 13)
-    session.world.try_move(0, 1)          # (7, 14) — последняя вода в ряду
-    session.check("человечек у края карты",
-          (session.world.player_row, session.world.player_col) == (7, 14))
-    session.check("за краем карты плот уплывает домой", session.world.try_move(0, 1) is True)
-    session.check("человечек победил", session.world.won is True)
-    session.check("причина победы — плот", session.world.win_reason == game.WIN_RAFT)
-    session.check("игра окончена", session.world.game_over is True)
-    session.check("пираты остановлены", not session.world.pirate_timer.isActive())
-    session.check("в сообщении подсказка про R", "R" in session.world.message, session.world.message)
-    session.check("после победы шагов нет", session.world.try_move(0, -1) is False)
-    session.check("после победы построек нет", session.world.build() is False)
+    last_col = max(len(row) for row in session.world.world) - 1
+    edge = (beach[0], last_col)
+    session.check("у восточного края карты море",
+          session.world.world[edge[0]][edge[1]] == game.WATER, edge)
+    session.world.world[edge[0]][edge[1]] = game.RAFT
+    session.world.player_row, session.world.player_col = edge
+    session.world.on_raft = True
+    session.world.raft_spot = edge
+
+    session.check("плот за восточный край карты не выходит",
+          session.world.try_move(0, 1) is False)
+    session.check("человечек остался на краю карты",
+          (session.world.player_row, session.world.player_col) == edge)
+    session.check("игра не окончена: домой на плоту не уплыть",
+          session.world.game_over is False)
+    session.check("победы нет", session.world.won is False)
+    session.check("подсказка про открытое море",
+          "море" in session.world.message, session.world.message)
+
+    # Северный край карты — тоже открытое море
+    north = (0, edge[1])
+    session.world.world[edge[0]][edge[1]] = game.WATER
+    session.world.world[north[0]][north[1]] = game.RAFT
+    session.world.player_row, session.world.player_col = north
+    session.world.raft_spot = north
+    session.check("плот за северный край карты не выходит",
+          session.world.try_move(-1, 0) is False)
+    session.check("человечек остался на плоту у северного края",
+          (session.world.player_row, session.world.player_col) == north
+          and session.world.on_raft is True)
+    session.check("плот на месте", session.world.world[north[0]][north[1]] == game.RAFT)
 
     print("14. Сигнальный костёр в лагере")
     session.world.reset_game()
     camps = [spot for spot in game.reachable_tiles(session.world.world, session.player)
              if session.world.world[spot[0]][spot[1]] == game.FIRE]
     session.check("в лагере есть костёр", len(camps) == 1, camps)
+    session.check("костёр — единственный путь домой: победы за плот нет",
+          game.WIN_FIRE in game.WIN_TITLES and "плот" not in game.WIN_TITLES,
+          game.WIN_TITLES)
+    session.check("у плота нет победной концовки", not hasattr(game, "WIN_RAFT"))
+    session.check("плот — лодка, а не спасение: концовки за него нет",
+          not hasattr(session.world, "sail_away"))
 
     session.world.player_row, session.world.player_col = camps[0]
     session.world.facing = (0, 1)
@@ -212,11 +307,20 @@ def run(session):
     session.check("карта с человечком на плоту рисуется без ошибок",
           not session.paint_errors, session.paint_errors[:1])
 
+    # Плот у края карты: дальше открытое море, но игра не заканчивается
     session.paint_errors.clear()
-    session.check("за краем карты плот уплывает домой", session.world.try_move(0, 1) is True)
+    last_col = max(len(row) for row in session.world.world) - 1
+    edge = (beach[0], last_col)
+    session.world.world[session.world.raft_spot[0]][session.world.raft_spot[1]] = game.WATER
+    session.world.world[edge[0]][edge[1]] = game.RAFT
+    session.world.player_row, session.world.player_col = edge
+    session.world.raft_spot = edge
+    session.check("плот у края карты дальше не идёт", session.world.try_move(0, 1) is False)
     session.render()
-    session.check("экран победы с плотом рисуется без ошибок",
+    session.check("карта с плотом у края карты рисуется без ошибок",
           not session.paint_errors, session.paint_errors[:1])
+    session.check("это не победа: игра не окончена",
+          session.world.game_over is False and session.world.won is False)
 
     session.paint_errors.clear()
     session.world.reset_game()

@@ -44,8 +44,8 @@ class GameWorld(
         # когда человечек начинает всё заново
         self.initial_world = [row[:] for row in self.world]
 
-        self.setWindowTitle("Выживание на необитаемом острове — "
-                            "панель быстрого доступа как в Minecraft")
+        self.setWindowTitle("Выживание на архипелаге — несколько островов, "
+                            "плот-лодка и сигнальный костёр")
         self.resize(VIEW_COLS * TILE_SIZE,
                     VIEW_ROWS * TILE_SIZE + PANEL_HEIGHT)
         self.setStyleSheet(f"background-color: {COLOR_BG.name()};")
@@ -100,6 +100,10 @@ class GameWorld(
         self.trees = build_trees(self.world)
         self.inventory = {}
 
+        # Сколько островов на карте: видно на панели, а на дальние
+        # острова человечек перебирается на плоту
+        self.island_count = len(land_islands(self.world))
+
         self.inventory_open = False   # открыта ли большая сумка
         self.inv_cursor = 0           # выбранный слот: общий у сумки и панели
 
@@ -112,7 +116,7 @@ class GameWorld(
         self.cooking = None         # блюдо, которое варится в котелке
         self.game_over = False
         self.won = False
-        self.win_reason = ""        # как человечек спасся: плот или костёр
+        self.win_reason = ""        # как человечек спасся: сигнальный костёр
         self.raft_spot = None       # клетка моря, на которой стоит плот
         self.on_raft = False        # человечек плывёт на плоту по морю
         self.signal_fire = False    # сложен ли сигнальный костёр в лагере

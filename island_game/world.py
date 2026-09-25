@@ -138,7 +138,18 @@ def build_trees(world):
 
 
 def find_start(world):
-    """Ищет стартовую позицию игрока — проходимую клетку у центра карты."""
+    """
+    Ищет стартовую позицию игрока — домашний остров, клетку START.
+
+    Если заданная клетка почему-то оказалась занята (море, дерево или
+    скала), позиция ищется по старинке: ближайшая проходимая клетка
+    к центру карты.
+    """
+    row, col = START
+    if (0 <= row < len(world) and 0 <= col < len(world[row])
+            and world[row][col] in WALKABLE):
+        return (row, col)
+
     center_row = len(world) // 2
     center_col = len(world[center_row]) // 2
 
@@ -179,6 +190,73 @@ def walkable_count(world):
     return sum(1 for row in world for tile in row if tile in WALKABLE)
 
 
+def land_islands(world):
+    """
+    Делит сушу карты на острова: список множеств клеток.
+
+    Остров — это группа клеток суши (трава, песок, деревья, скалы
+    и костёр), которые соединяются вверх, вниз, влево и вправо. Море
+    острова не соединяет, поэтому по этому списку видно, что карта —
+    архипелаг, а не один большой остров. Плот островом не считается:
+    он лежит на воде.
+    """
+    islands = []
+    seen = set()
+
+    for r, row in enumerate(world):
+        for c, tile in enumerate(row):
+            if tile not in LAND_TILES or (r, c) in seen:
+                continue
+
+            island = {(r, c)}
+            queue = [(r, c)]
+            seen.add((r, c))
+
+            while queue:
+                row_index, col_index = queue.pop()
+                for r2, c2 in neighbor_tiles(world, row_index, col_index,
+                                             tiles=LAND_TILES):
+                    if (r2, c2) in seen:
+                        continue
+                    seen.add((r2, c2))
+                    island.add((r2, c2))
+                    queue.append((r2, c2))
+
+            islands.append(island)
+
+    # Большие острова идут первыми: домашний остров — самый крупный
+    islands.sort(key=len, reverse=True)
+    return islands
+
+
+def reachable_by_boat(world, start):
+    """
+    Клетки, до которых человечек добирается пешком или на плоту.
+
+    Пешком он ходит по проходимым клеткам, а на плоту, собранном у берега,
+    гребёт по морю и причаливает к берегу любого острова. Поэтому волна
+    поиска в ширину идёт и по земле, и по воде: так и проверяют, что
+    до предметов и дальних островов действительно можно добраться.
+    """
+    seen = {start}
+    queue = [start]
+
+    while queue:
+        row, col = queue.pop()
+        for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+            r = row + dr
+            c = col + dc
+            if not (0 <= r < len(world)) or not (0 <= c < len(world[r])):
+                continue
+            if world[r][c] not in WALKABLE and world[r][c] != WATER:
+                continue
+            if (r, c) not in seen:
+                seen.add((r, c))
+                queue.append((r, c))
+
+    return seen
+
+
 def manhattan(first, second):
     """
     «Расстояние по клеткам» между двумя позициями (строка, столбец).
@@ -189,15 +267,21 @@ def manhattan(first, second):
     return abs(first[0] - second[0]) + abs(first[1] - second[1])
 
 
-def neighbor_tiles(world, row, col):
-    """Возвращает проходимые соседние клетки (вверх, вниз, влево, вправо)."""
+def neighbor_tiles(world, row, col, tiles=WALKABLE):
+    """
+    Возвращает соседние клетки (вверх, вниз, влево, вправо) из набора tiles.
+
+    По умолчанию это проходимые клетки: к дереву нужно подойти, а пират
+    ищет дорогу по земле. Набором LAND_TILES пользуется land_islands(),
+    когда считает острова: деревья и скалы — тоже суша.
+    """
     neighbors = []
     for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1)):
         r = row + dr
         c = col + dc
         if not (0 <= r < len(world)) or not (0 <= c < len(world[r])):
             continue
-        if world[r][c] in WALKABLE:
+        if world[r][c] in tiles:
             neighbors.append((r, c))
     return neighbors
 
@@ -246,11 +330,12 @@ def self_check():
     """
     Простая самопроверка карты (без запуска окна).
 
-    Выводит итоговую карту в консоль и сообщает, все ли проходимые
-    клетки острова достижимы от стартовой позиции человечка, лежат ли
-    бананы и оружие на проходимых клетках, не появляются ли пираты
-    слишком близко к человечку, а также хватает ли деревьев на брёвна
-    и есть ли берег, откуда плот можно столкнуть в воду.
+    Выводит итоговую карту в консоль и сообщает, сколько островов на карте,
+    все ли проходимые клетки домашнего острова достижимы от стартовой
+    позиции человечка, можно ли на плоту доплыть до дальних островов,
+    лежат ли бананы, рыба и оружие на проходимых клетках, не появляются ли
+    пираты слишком близко к человечку, а также хватает ли деревьев
+    на брёвна и есть ли берег, откуда плот можно столкнуть в воду.
     """
     world = build_world()
     start = find_start(world)
@@ -258,6 +343,8 @@ def self_check():
     pirates = build_pirates(world)
     total = walkable_count(world)
     reachable = reachable_tiles(world, start)
+    boat = reachable_by_boat(world, start)
+    islands = land_islands(world)
 
     bananas = [spot for spot, item in items.items() if item == BANANA]
     fish = [spot for spot, item in items.items() if item == FISH]
@@ -265,9 +352,14 @@ def self_check():
     trees = build_trees(world)
 
     print("Проверка карты игрового мира")
-    print(f"Размер карты: {len(world)} x {len(world[0])}")
+    print(f"Размер карты: {len(world)} x {len(world[0])} клеток, "
+          f"а в окне видно только {VIEW_ROWS} x {VIEW_COLS}: "
+          f"камера едет за человечком")
+    print(f"Островов на карте: {len(islands)} "
+          f"(по клеткам суши: {', '.join(str(len(island)) for island in islands)})")
     print(f"Стартовая позиция (строка, столбец): {start}")
-    print(f"Проходимых клеток: {total}, достижимых: {len(reachable)}")
+    print(f"Проходимых клеток: {total}, достижимых пешком: {len(reachable)}, "
+          f"а с плотом — {len(boat)}")
     print(f"Бананов на карте: {len(bananas)} из {len(BANANA_SPOTS)} заданных")
     print(f"Рыбы на берегу: {len(fish)} из {len(FISH_SPOTS)} заданных")
     print(f"Оружия на карте: {len(weapons)} из {len(WEAPON_SPOTS)} заданных")
@@ -277,7 +369,7 @@ def self_check():
           f"по {LOGS_PER_TREE} бревна с каждого)")
     print(f"Для сигнального костра нужно {SIGNAL_FIRE_LOGS} брёвен, "
           f"для плота — {RAFT_LOGS}, "
-          f"а на острове можно заготовить {len(trees) * LOGS_PER_TREE}")
+          f"а на архипелаге можно заготовить {len(trees) * LOGS_PER_TREE}")
 
     recipes = "; ".join(f"{recipe['dish']} "
                         f"({ingredients_text(recipe['ingredients'])}, "
@@ -286,14 +378,20 @@ def self_check():
     print(f"Готовка прямо на карте, у костра (брёвен на блюдо: {COOK_LOGS}, "
           f"варится {COOK_TIME_MS // 1000} с): {recipes}")
 
-    # Бананы, рыба и оружие должны лежать на клетках, до которых можно дойти
-    lost = [spot for spot in BANANA_SPOTS if spot not in items]
-    lost += [spot for spot in FISH_SPOTS if spot not in items]
-    lost += [(r, c) for r, c, _ in WEAPON_SPOTS if (r, c) not in items]
+    # Бананы, рыба и оружие должны лежать там, куда человечек доберётся:
+    # до домашнего острова — пешком, до дальних — на плоту
+    spots = list(BANANA_SPOTS) + list(FISH_SPOTS)
+    spots += [(r, c) for r, c, _ in WEAPON_SPOTS]
+    lost = [spot for spot in spots if spot not in boat]
+    far = [spot for spot in spots if spot in boat and spot not in reachable]
+
     if lost:
         print(f"ВНИМАНИЕ: недостижимые предметы: {lost}")
     else:
         print("Все бананы, вся рыба и всё оружие лежат на проходимых клетках.")
+    if far:
+        print(f"На дальних островах лежат предметы, до которых доплывают "
+              f"на плоту: {sorted(far)}")
 
     # Рыбу море выбрасывает на берег: она должна лежать у самой воды,
     # но не в воде — иначе человечек до неё не дойдёт
@@ -304,16 +402,26 @@ def self_check():
         print("Вся рыба лежит на берегу у самой воды — к ней можно подойти.")
 
     # Пираты должны появляться далеко от человечка и на достижимых клетках
+    far_pirates = []
     for pirate in pirates:
         position = (pirate["row"], pirate["col"])
         distance = manhattan(position, start)
-        if position not in reachable:
-            print(f"ВНИМАНИЕ: пират {position} стоит там, куда нельзя дойти.")
+        if position not in boat:
+            print(f"ВНИМАНИЕ: пират {position} стоит там, куда нельзя "
+                  f"добраться даже на плоту.")
+        elif position not in reachable:
+            far_pirates.append(position)
         elif distance < PIRATE_SPAWN_DISTANCE:
             print(f"ВНИМАНИЕ: пират {position} слишком близко к старту "
                   f"(расстояние {distance}).")
     if len(pirates) == len(PIRATE_SPOTS):
-        print("Все пираты появляются на проходимых клетках далеко от старта.")
+        print("Все пираты появляются на проходимых клетках, которые "
+              "находятся далеко от старта.")
+    if far_pirates:
+        print(f"Пираты дальних островов: {sorted(far_pirates)} — к ним "
+              f"доплывают на плоту.")
+    print("Пираты плавать не умеют: каждый стережёт свой остров и "
+          "на чужой не переберётся.")
 
     # К дереву нужно подойти, чтобы его срубить
     unreachable_trees = [spot for spot in trees if not neighbor_tiles(world, *spot)]
@@ -329,7 +437,8 @@ def self_check():
         print("ВНИМАНИЕ: до лагеря с костром нельзя дойти — "
               "сигнальный костёр не сложить.")
     else:
-        print(f"Лагерь с костром: {camps} — там складывают сигнальный костёр.")
+        print(f"Лагерь с костром: {camps} — там складывают сигнальный костёр, "
+              f"и это единственный путь домой.")
 
     # Плот собирают на берегу: такие клетки на карте должны быть
     raft_spots = beach_raft_spots(world, reachable)
@@ -337,7 +446,18 @@ def self_check():
         print("ВНИМАНИЕ: на острове нет берега, откуда можно столкнуть плот.")
     else:
         print(f"Мест на берегу, где собирают плот: {len(raft_spots)}, "
-              f"например {raft_spots[0]}.")
+              f"например {raft_spots[0]} — с плота видно и другие острова.")
+
+    # До дальних островов доплывают на плоту: проверим, что море их связывает
+    home = reachable_tiles(world, start)
+    far_islands = [island for island in islands
+                   if island.isdisjoint(home)]
+    if far_islands:
+        print(f"Дальних островов: {len(far_islands)} — "
+              f"например клетка {sorted(far_islands[0])[0]}: "
+              f"пешком туда не дойти, только на плоту.")
+    else:
+        print("ВНИМАНИЕ: на карте только один остров — плоту некуда плыть.")
 
     pirates_cells = {(pirate["row"], pirate["col"]) for pirate in pirates}
     symbols = {WATER: "~", SAND: ".", GRASS: '"', TREE: "T", ROCK: "O", FIRE: "*"}

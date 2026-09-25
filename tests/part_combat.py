@@ -21,26 +21,35 @@ def run(session):
 
     print("3. Пират идёт к человечку и бьёт его")
     session.world.reset_game()
-    session.world.pirates = [{"row": 7, "col": 4, "health": game.PIRATE_HEALTH}]
-    session.check("пират начинает на расстоянии 3", game.manhattan((7, 4), session.player) == 3)
+    start = session.player
+    pirate_start = (start[0], start[1] - 3)
+    session.world.pirates = [{"row": pirate_start[0], "col": pirate_start[1],
+                              "health": game.PIRATE_HEALTH}]
+    session.check("пират начинает на расстоянии 3",
+          game.manhattan(pirate_start, start) == 3)
     session.world.on_pirate_timer()
     session.check("первый шаг навстречу человечку",
-          (session.world.pirates[0]["row"], session.world.pirates[0]["col"]) == (7, 5),
+          (session.world.pirates[0]["row"], session.world.pirates[0]["col"])
+          == (start[0], start[1] - 2),
           session.world.pirates[0])
     session.world.on_pirate_timer()
     session.check("второй шаг вплотную",
-          (session.world.pirates[0]["row"], session.world.pirates[0]["col"]) == (7, 6),
+          (session.world.pirates[0]["row"], session.world.pirates[0]["col"])
+          == (start[0], start[1] - 1),
           session.world.pirates[0])
     session.check("до удара здоровье не тронуто", session.world.health == 100)
     session.world.on_pirate_timer()
     session.check("пират ударил человечка рядом",
           session.world.health == 100 - game.PIRATE_DAMAGE, session.world.health)
     session.check("пират не встал на клетку человечка",
-          (session.world.pirates[0]["row"], session.world.pirates[0]["col"]) == (7, 6))
+          (session.world.pirates[0]["row"], session.world.pirates[0]["col"])
+          == (start[0], start[1] - 1))
 
     print("4. Человечек бьёт пирата")
     session.world.reset_game()
-    session.world.pirates = [{"row": 7, "col": 8, "health": game.PIRATE_HEALTH}]
+    neighbour = (start[0], start[1] + 1)
+    session.world.pirates = [{"row": neighbour[0], "col": neighbour[1],
+                              "health": game.PIRATE_HEALTH}]
     session.check("удар в пирата засчитан", session.world.attack(0, 1) is True)
     session.check("пират получил 4 урона",
           session.world.pirates[0]["health"] == game.PIRATE_HEALTH - game.PUNCH_DAMAGE,
@@ -56,37 +65,47 @@ def run(session):
     session.check("человечек посмотрел влево", session.world.facing == (0, -1))
 
     print("5. Оружие усиливает удар")
-    # Оружие подбирается от слабого к сильному: в руках остаётся самое
-    # сильное из найденного, и урон совпадает с очередным оружием
-    for spot, weapon, damage in (((3, 7), game.STICK, 8), ((4, 9), game.SPEAR, 12),
-                                 ((6, 4), game.AXE, 14), ((9, 6), game.SABER, 20)):
+    # Оружие подбирается в том порядке, в котором оно лежит на карте:
+    # в руках остаётся самое сильное из найденного, и урон растёт вместе с ним
+    expected = game.PUNCH_DAMAGE
+    best = "кулаки"
+    for row, col, weapon in game.WEAPON_SPOTS:
+        if game.WEAPON_DAMAGE[weapon] > expected:
+            expected = game.WEAPON_DAMAGE[weapon]
+            best = weapon
+
+        spot = (row, col)
         session.world.player_row, session.world.player_col = spot
         session.check(f"на клетке {spot} лежит {weapon}", session.world.pick_up() is True)
-        session.check(f"{weapon}: урон {damage}", session.world.attack_damage() == damage,
+        session.check(f"{weapon}: урон {expected}", session.world.attack_damage() == expected,
               session.world.attack_damage())
-        session.check(f"в руках {weapon}", session.world.weapon_name() == weapon)
+        session.check(f"в руках лучшее оружие — {best}",
+              session.world.weapon_name() == best, session.world.weapon_name())
 
     session.check("в инвентаре всё оружие с карты",
           sum(1 for item in session.world.inventory if item in game.WEAPON_DAMAGE)
-          == len(game.WEAPON_SPOTS))
+          == len({weapon for _, _, weapon in game.WEAPON_SPOTS}))
     session.check("текст инвентаря собирается", game.SABER in session.world.inventory_text(),
           session.world.inventory_text())
 
     print("6. Побеждённый пират оставляет банан")
-    session.world.pirates = [{"row": 7, "col": 8, "health": game.WEAPON_DAMAGE[game.SABER]}]
+    session.world.pirates = [{"row": neighbour[0], "col": neighbour[1],
+                              "health": game.WEAPON_DAMAGE[game.SABER]}]
     session.world.player_row, session.world.player_col = session.player
     bananas_before = session.world.inventory.get(game.BANANA, 0)
     session.world.attack_ready = True
     session.check("один удар саблей убивает пирата", session.world.attack(0, 1) is True)
     session.check("пират исчез с карты", session.world.pirates == [])
     session.check("счётчик побеждённых пиратов", session.world.defeated == 1)
-    session.check("на месте боя лежит банан", session.world.items.get((7, 8)) == game.BANANA)
+    session.check("на месте боя лежит банан",
+          session.world.items.get(neighbour) == game.BANANA)
     session.check("бананы в инвентаре не изменились",
           session.world.inventory.get(game.BANANA, 0) == bananas_before)
 
     print("7. Проигрыш и рестарт")
     session.world.reset_game()
-    session.world.pirates = [{"row": 7, "col": 8, "health": game.PIRATE_HEALTH}]
+    session.world.pirates = [{"row": neighbour[0], "col": neighbour[1],
+                              "health": game.PIRATE_HEALTH}]
     session.world.health = 5
     session.world.on_pirate_timer()
     session.check("здоровье не ушло ниже нуля", session.world.health == 0)
@@ -99,7 +118,9 @@ def run(session):
     session.press(Qt.Key_R)
     session.check("R начинает игру заново",
           session.world.game_over is False and session.world.health == game.PLAYER_MAX_HEALTH)
-    session.check("пираты вернулись", len(session.world.pirates) == 3)
+    session.check("пираты вернулись", len(session.world.pirates) == len(game.PIRATE_SPOTS))
+    session.check("островов на карте не изменилось",
+          session.world.island_count == len(game.land_islands(session.world.world)))
     session.check("предметы вернулись на карту",
           len(session.world.items) == (len(game.BANANA_SPOTS) + len(game.FISH_SPOTS)
                                + len(game.WEAPON_SPOTS)))
@@ -125,12 +146,19 @@ def run(session):
 
     print("9. Пираты не наступают друг на друга")
     session.world.reset_game()
+    home_island = game.land_islands(session.world.world)[0]
     for _ in range(60):
         session.world.on_pirate_timer()
     positions = [(p["row"], p["col"]) for p in session.world.pirates]
     session.check("позиции пиратов уникальны", len(positions) == len(set(positions)), positions)
     session.check("пираты не стоят на клетке человечка",
           (session.world.player_row, session.world.player_col) not in positions, positions)
-    session.check("пираты догнали человечка за 60 ходов",
-          min(game.manhattan(p, (session.world.player_row, session.world.player_col))
-              for p in positions) == 1, positions)
+    session.check("пираты каждого острова остались на своих островах",
+          all((p["row"], p["col"]) in home_island
+              for p in session.world.pirates
+              if game.manhattan((p["row"], p["col"]), session.player) == 1),
+          positions)
+    session.check("пираты домашнего острова догнали человечка за 60 ходов",
+          min(game.manhattan((p["row"], p["col"]), session.player)
+              for p in session.world.pirates if (p["row"], p["col"]) in home_island) == 1,
+          positions)

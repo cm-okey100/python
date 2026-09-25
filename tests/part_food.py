@@ -2,8 +2,9 @@
 """
 Разделы 16-20. Рыба, готовка и еда.
 
-Рыба лежит на берегу у самой воды, сырую её не едят, а у
-костра в лагере из неё и бананов варят блюда прямо на
+Рыба лежит на берегу у самой воды — и на домашнем острове,
+и на дальних, куда перебираются на плоту. Сырую её не едят,
+а у костра в лагере из неё и бананов варят блюда прямо на
 карте; съеденное блюдо возвращает здоровье. Клавиши C и E
 ставят котелок и едят, а кухня видна на панели.
 
@@ -27,9 +28,17 @@ def run(session):
     session.check("вся рыба лежит у самой воды",
           all(game.sea_neighbors(session.world.world, *spot) for spot in game.FISH_SPOTS),
           game.FISH_SPOTS)
-    session.check("до каждой рыбы можно дойти",
-          all(spot in game.reachable_tiles(session.world.world, session.player)
-              for spot in game.FISH_SPOTS), game.FISH_SPOTS)
+
+    # До домашнего берега доходят пешком, а на дальние острова
+    # за рыбой перебираются на плоту
+    foot = game.reachable_tiles(session.world.world, session.player)
+    boat = game.reachable_by_boat(session.world.world, session.player)
+    far_fish = [spot for spot in game.FISH_SPOTS if spot not in foot]
+    session.check("до каждой рыбы можно добраться — пешком или на плоту",
+          all(spot in boat for spot in game.FISH_SPOTS),
+          [spot for spot in game.FISH_SPOTS if spot not in boat])
+    session.check("часть рыбы лежит на дальних островах — за ней и плывут",
+          len(far_fish) >= 3, far_fish)
 
     session.world.player_row, session.world.player_col = game.FISH_SPOTS[0]
     session.check("рыбу можно подобрать", session.world.pick_up() is True)

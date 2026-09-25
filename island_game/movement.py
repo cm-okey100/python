@@ -24,8 +24,9 @@ class MovementMixin:
         На суше: если впереди стоит пират, человечек не идёт, а бьёт его.
         У моря: шаг в собранный плот — это посадка на борт, а с плота
         человечек гребёт по морским клеткам (плот плывёт вместе с ним)
-        и может сойти обратно на берег. За краем карты плот уплывает
-        в открытое море — это победа.
+        и может сойти на берег любого острова — так он и попадает
+        на дальние острова архипелага. За край карты плот не выходит:
+        там открытое море, и игра на этом не заканчивается.
         """
         if self.game_over:
             return False
@@ -33,11 +34,11 @@ class MovementMixin:
         new_row = self.player_row + drow
         new_col = self.player_col + dcol
 
-        # На борту можно выгрести за край карты и уплыть домой
+        # За краем карты начинается открытое море: плот туда не пускают
         if not (0 <= new_row < len(self.world)):
-            return self.sail_away() if self.on_raft else False
+            return self.stop_at_map_edge()
         if not (0 <= new_col < len(self.world[new_row])):
-            return self.sail_away() if self.on_raft else False
+            return self.stop_at_map_edge()
 
         # Шаг в собранный плот — человечек забирается на борт
         if self.world[new_row][new_col] == RAFT:

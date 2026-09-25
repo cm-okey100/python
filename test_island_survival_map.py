@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """
-Проверка «карты острова» (шаг 7): рубка деревьев, костёр, плот-лодка,
-рыбалка, готовка еды прямо на карте и сумка с предметами.
+Проверка «карты архипелага»: рубка деревьев, костёр, плот-лодка,
+рыбалка, готовка еды прямо на карте, сумка с предметами, хотбар
+и сквозное прохождение до дальнего острова.
 
 Тест идёт без графического окна (Qt-платформа offscreen), поэтому его
 можно запускать в обычном терминале без дисплея. Он проверяет не только
@@ -11,13 +12,14 @@
 Сам тест разбит на разделы — по модулю на каждый блок проверок:
 
     tests/harness.py       — общая сцена: окно, счётчики, нажатия, отрисовка
-    tests/part_start.py    — разделы 1-2: старт игры и патрули пиратов
+    tests/part_start.py    — разделы 1-2: старт, карта-архипелаг и пираты
     tests/part_combat.py   — разделы 3-9: бой, оружие, проигрыш и рестарт
-    tests/part_draw_map.py — раздел 10: отрисовка карты
-    tests/part_build.py    — разделы 11-15: рубка, плот, костёр и победа
+    tests/part_draw_map.py — раздел 10: отрисовка карты и камеры
+    tests/part_build.py    — разделы 11-15: рубка, плот-лодка, костёр и победа
     tests/part_food.py     — разделы 16-20: рыба, готовка и еда
     tests/part_bag.py      — разделы 21-22: сумка с предметами
     tests/part_hotbar.py   — разделы 23-24: панель быстрого доступа (хотбар)
+    tests/part_journey.py  — раздел 25: сквозное прохождение всей игры
 
 Запуск:
     python3 test_island_survival_map.py
@@ -28,23 +30,25 @@
 
 import os
 import sys
+import traceback
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from tests import (part_bag, part_build, part_combat, part_draw_map,
-                   part_food, part_hotbar, part_start)
+                   part_food, part_hotbar, part_journey, part_start)
 from tests.harness import Session
 
 # Разделы идут строго по порядку: они передают состояние друг другу.
 SECTIONS = (
-    part_start,      # 1-2: стартовое состояние и патрули пиратов
+    part_start,      # 1-2: старт, карта-архипелаг и патрули пиратов
     part_combat,     # 3-9: бой, оружие, проигрыш и рестарт
-    part_draw_map,   # 10: отрисовка карты
-    part_build,      # 11-15: рубка, плот, костёр и победы
+    part_draw_map,   # 10: отрисовка карты и камеры
+    part_build,      # 11-15: рубка, плот-лодка, костёр и победа
     part_food,       # 16-20: рыба, готовка и еда
     part_bag,        # 21-22: сумка с предметами
     part_hotbar,     # 23-24: панель быстрого доступа как в Minecraft
+    part_journey,    # 25: сквозное прохождение — дальний остров и костёр
 )
 
 
@@ -53,7 +57,14 @@ def main():
     session = Session()
 
     for section in SECTIONS:
-        section.run(session)
+        try:
+            section.run(session)
+        except Exception:
+            # Раздел упал с ошибкой: показываем её как провал проверки,
+            # чтобы тест не заканчивался молча и шёл дальше
+            session.failed += 1
+            print(f"  FAIL раздел {section.__name__} упал с ошибкой:\n"
+                  f"{traceback.format_exc()}")
 
     return session.report()
 

@@ -34,11 +34,13 @@ def run(session):
     session.check("I закрывает сумку", session.world.inventory_open is False)
 
     # Собираем разные предметы: банан, рыбу, оружие, бревно и готовое блюдо
+    stick_spot = next((r, c) for r, c, weapon in game.WEAPON_SPOTS
+                      if weapon == game.STICK)
     session.world.player_row, session.world.player_col = game.BANANA_SPOTS[0]
     session.world.pick_up()
     session.world.player_row, session.world.player_col = game.FISH_SPOTS[0]
     session.world.pick_up()
-    session.world.player_row, session.world.player_col = (3, 7)
+    session.world.player_row, session.world.player_col = stick_spot
     session.world.pick_up()                       # палка
     session.world.inventory[game.LOG] = 3
     session.world.inventory[game.BAKED_BANANA] = 1
@@ -113,7 +115,7 @@ def run(session):
     print("22. Отрисовка сумки")
     session.paint_errors.clear()
     session.world.reset_game()
-    session.world.player_row, session.world.player_col = (3, 7)
+    session.world.player_row, session.world.player_col = stick_spot
     session.world.pick_up()                       # палка
     session.world.inventory[game.LOG] = 4
     session.world.inventory[game.FISH] = 2

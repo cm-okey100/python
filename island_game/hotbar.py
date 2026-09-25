@@ -66,8 +66,7 @@ class HotbarMixin:
             if self.inventory_order():
                 return ("выбран предмет из сумки: он лежит дальше девятого "
                         "слота панели")
-            return ("пусто: предметы попадают в панель, когда человечек "
-                    "их подбирает")
+            return "пусто: предметы попадают в панель при подборе"
 
         return f"слот {self.hotbar_selected() + 1}: {self.item_hint(item)}"
 

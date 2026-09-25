@@ -57,9 +57,11 @@ def run(session):
           "пуста" in session.world.hotbar_title(), session.world.hotbar_title())
 
     # Собираем предметы: банан и палку с карты, брёвна кладём в сумку
+    stick_spot = next((r, c) for r, c, weapon in game.WEAPON_SPOTS
+                      if weapon == game.STICK)
     session.world.player_row, session.world.player_col = game.BANANA_SPOTS[0]
     session.world.pick_up()
-    session.world.player_row, session.world.player_col = (3, 7)
+    session.world.player_row, session.world.player_col = stick_spot
     session.world.pick_up()                       # палка
     session.world.inventory[game.LOG] = 4
 
