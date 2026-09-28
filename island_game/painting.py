@@ -3,7 +3,7 @@
 
 from PyQt5.QtCore import QPoint, QPointF, QRectF, Qt
 from PyQt5.QtGui import (QColor, QFont, QPainter, QPainterPath, QPen,
-                         QPolygonF)
+                         QPolygonF, QRadialGradient)
 
 from .config import *                # noqa: F401,F403
 from .texts import *                 # noqa: F401,F403
@@ -74,17 +74,26 @@ class PaintingMixin:
             if 0 <= item_row < VIEW_ROWS and 0 <= item_col < VIEW_COLS:
                 self.draw_item(painter, item_row, item_col, item)
 
-        # Пираты
-        for pirate in self.pirates:
-            pirate_row = pirate["row"] - origin_row
-            pirate_col = pirate["col"] - origin_col
-            if 0 <= pirate_row < VIEW_ROWS and 0 <= pirate_col < VIEW_COLS:
-                self.draw_pirate(painter, pirate_row, pirate_col, pirate["health"])
+        # Пираты: они ходят только по островам и в пещеру не спускаются
+        if not self.in_cave:
+            for pirate in self.pirates:
+                pirate_row = pirate["row"] - origin_row
+                pirate_col = pirate["col"] - origin_col
+                if 0 <= pirate_row < VIEW_ROWS and 0 <= pirate_col < VIEW_COLS:
+                    self.draw_pirate(painter, pirate_row, pirate_col,
+                                     pirate["health"])
 
         # Иконка человечка
         self.draw_player(painter,
                          self.player_row - origin_row,
                          self.player_col - origin_col)
+
+        # В пещере темно: видно только то, что освещает факел человечка,
+        # но клад в темноте блестит, а у лестницы виден свет с острова
+        if self.in_cave:
+            self.draw_cave_darkness(painter)
+            self.draw_treasure_glints(painter, origin_row, origin_col)
+            self.draw_cave_exit_light(painter, origin_row, origin_col)
 
         # Панель быстрого доступа как в Minecraft: девять слотов внизу карты
         self.draw_hotbar(painter)
@@ -154,6 +163,52 @@ class PaintingMixin:
 
             # Котелок на костре: готовка идёт прямо на карте
             self.draw_pot(painter, x, y)
+        elif tile == CAVE:
+            if self.in_cave:
+                # В самой пещере CAVE — это пол грота: тёмная каменная
+                # площадка, по которой человечек ходит с факелом
+                painter.setBrush(QColor(64, 58, 72))
+                painter.setPen(QPen(QColor(30, 26, 38), 1))
+                painter.drawEllipse(QRectF(x + 11, y + 13, 7, 6))
+                painter.drawEllipse(QRectF(x + 23, y + 26, 5, 4))
+            else:
+                # На карте архипелага пещера — это вход в грот: тёмное
+                # устье в скалах, куда человечек спускается за кладом
+                painter.setBrush(QColor(74, 70, 84))
+                painter.setPen(QPen(QColor(24, 22, 30), 2))
+                painter.drawEllipse(
+                    QRectF(x + 4, y + 6, TILE_SIZE - 8, TILE_SIZE - 12))
+
+                painter.setBrush(QColor(12, 10, 16))
+                painter.setPen(Qt.NoPen)
+                painter.drawEllipse(
+                    QRectF(x + 10, y + 12, TILE_SIZE - 20, TILE_SIZE - 24))
+
+                # Ступеньки у входа: по ним и спускаются в грот
+                painter.setPen(QPen(QColor(154, 150, 166), 2))
+                painter.drawLine(QPoint(x + 14, y + 26), QPoint(x + 26, y + 26))
+                painter.drawLine(QPoint(x + 14, y + 31), QPoint(x + 26, y + 31))
+        elif tile == CAVE_WALL:
+            # Глухая скала в гроте: сквозь такую стену не пройти
+            painter.setBrush(QColor(96, 88, 106))
+            painter.setPen(QPen(QColor(44, 38, 54), 2))
+            painter.drawRect(x + 1, y + 1, TILE_SIZE - 2, TILE_SIZE - 2)
+
+            painter.setBrush(QColor(72, 66, 82))
+            painter.setPen(Qt.NoPen)
+            painter.drawEllipse(QRectF(x + 7, y + 9, 13, 11))
+            painter.drawEllipse(QRectF(x + 21, y + 22, 11, 9))
+        elif tile == CAVE_EXIT:
+            # Лестница на выход из грота: шаг на эту клетку выводит
+            # человечка из пещеры обратно на остров
+            painter.setBrush(QColor(126, 118, 140))
+            painter.setPen(QPen(QColor(52, 46, 62), 2))
+            painter.drawRect(x + 7, y + 4, TILE_SIZE - 14, TILE_SIZE - 8)
+
+            painter.setPen(QPen(QColor(232, 228, 242), 2))
+            for step in range(3):
+                step_y = y + 12 + step * 8
+                painter.drawLine(QPoint(x + 12, step_y), QPoint(x + 28, step_y))
         elif tile == RAFT:
             # Плот: светлые доски, сколоченные одна к другой.
             # Он лежит на воде, поэтому доски чуть меньше клетки.
@@ -166,6 +221,98 @@ class PaintingMixin:
                 plank_x = x + 2 + part * (TILE_SIZE - 4) / 3.0
                 painter.drawLine(QPointF(plank_x, y + 2),
                                  QPointF(plank_x, y + TILE_SIZE - 2))
+
+        painter.restore()
+
+    # -----------------------------------------------------------------
+    # Пещера: мрак, факел и клад
+    # -----------------------------------------------------------------
+    def draw_cave_darkness(self, painter):
+        """
+        Затягивает пещеру мраком, оставляя свет только вокруг человечка.
+
+        Пещера — отдельная локация, и она тёмная: человечек видит ровно
+        то, что освещает его факел (CAVE_LIGHT_RADIUS клеток вокруг).
+        Мрак рисуется поверх всей карты, но под панелью и хотбаром,
+        поэтому сумка и подсказки остаются читаемыми.
+        """
+        painter.save()
+
+        origin_col, origin_row = self.camera_origin()
+        cx = (self.player_col - origin_col) * TILE_SIZE + TILE_SIZE // 2
+        cy = (self.player_row - origin_row) * TILE_SIZE + TILE_SIZE // 2
+        radius = CAVE_LIGHT_RADIUS * TILE_SIZE
+
+        light = QRadialGradient(QPointF(cx, cy), radius)
+        light.setColorAt(0.0, QColor(0, 0, 0, 0))
+        light.setColorAt(0.45, QColor(6, 6, 12, CAVE_DARKNESS // 3))
+        light.setColorAt(1.0, QColor(4, 4, 10, CAVE_DARKNESS))
+
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(light)
+        painter.drawRect(0, 0, self.width(), VIEW_ROWS * TILE_SIZE)
+
+        painter.restore()
+
+    def draw_treasure_glints(self, painter, origin_row, origin_col):
+        """
+        Рисует блеск клада в темноте грота.
+
+        Оружие из клада поблёскивает даже в темноте — по этому блеску
+        человечек и находит дорогу в глубину пещеры.
+        """
+        painter.save()
+
+        painter.setPen(Qt.NoPen)
+        for (row, col), item in self.items.items():
+            if item not in WEAPON_DAMAGE:
+                continue
+
+            screen_row = row - origin_row
+            screen_col = col - origin_col
+            if not (0 <= screen_row < VIEW_ROWS and 0 <= screen_col < VIEW_COLS):
+                continue
+
+            cx = screen_col * TILE_SIZE + TILE_SIZE // 2
+            cy = screen_row * TILE_SIZE + TILE_SIZE // 2
+
+            painter.setBrush(QColor(255, 255, 255, 110))
+            painter.drawEllipse(QRectF(cx - 7, cy - 7, 14, 14))
+            painter.setBrush(QColor(255, 248, 200, 230))
+            painter.drawEllipse(QRectF(cx - 3, cy - 3, 6, 6))
+
+        painter.restore()
+
+    def draw_cave_exit_light(self, painter, origin_row, origin_col):
+        """
+        Подсвечивает лестницу на выход из грота.
+
+        Из пещеры наружу пробивается свет с острова: по нему видно,
+        где лестница, поэтому выход из грота не приходится искать
+        в темноте на ощупь.
+        """
+        if self.cave is None:
+            return
+
+        row = self.cave["exit"][0] - origin_row
+        col = self.cave["exit"][1] - origin_col
+        if not (0 <= row < VIEW_ROWS and 0 <= col < VIEW_COLS):
+            return
+
+        painter.save()
+
+        cx = col * TILE_SIZE + TILE_SIZE // 2
+        cy = row * TILE_SIZE + TILE_SIZE // 2
+        radius = TILE_SIZE * 1.5
+
+        glow = QRadialGradient(QPointF(cx, cy), radius)
+        glow.setColorAt(0.0, QColor(240, 236, 214, 165))
+        glow.setColorAt(1.0, QColor(240, 236, 214, 0))
+
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(glow)
+        painter.drawEllipse(QRectF(cx - radius, cy - radius,
+                                   radius * 2, radius * 2))
 
         painter.restore()
 
@@ -665,7 +812,13 @@ class PaintingMixin:
         painter.restore()
 
     def draw_panel(self, painter, top_y):
-        """Рисует нижнюю панель: здоровье, оружие, инвентарь и сообщение."""
+        """
+        Рисует нижнюю панель: здоровье, оружие, инвентарь и сообщение.
+
+        Заголовок панели говорит, в какой локации человечек: на карте
+        архипелага или в отдельной локации — пещере. Там же меняются
+        и подсказки: в гроте напоминают про факел и лестницу на выход.
+        """
         painter.save()
 
         painter.setPen(Qt.NoPen)
@@ -674,12 +827,12 @@ class PaintingMixin:
 
         painter.setBrush(Qt.NoBrush)
 
-        # Заголовок
+        # Заголовок: где человечек — на архипелаге или в пещере
         painter.setPen(QPen(COLOR_TITLE))
         painter.setFont(QFont("DejaVu Sans", 11, QFont.Bold))
         painter.drawText(QPoint(14, top_y + 24),
-                         f"Карта архипелага — шаг 9: островов на карте "
-                         f"{self.island_count}")
+                         f"{self.location_title()} — шаг 11: островов "
+                         f"{self.island_count}, пещер {self.cave_count}")
 
         # Здоровье человечка: число и цветная полоска
         painter.setPen(QPen(COLOR_TEXT))
@@ -692,11 +845,16 @@ class PaintingMixin:
         self.draw_health_bar(painter, bar_x, top_y + 39, 180, 12,
                              self.health, PLAYER_MAX_HEALTH)
 
-        # Оружие в руках человечка и сколько пиратов ещё на острове
+        # Оружие в руках человечка, пираты и где человечек сейчас
+        if self.in_cave:
+            pirates_label = "Пираты ждут снаружи"
+        else:
+            pirates_label = f"Пиратов на карте: {len(self.pirates)}"
+
         painter.drawText(QPoint(14, top_y + 70),
                          f"Оружие: {self.weapon_name()} "
                          f"(урон {self.attack_damage()})    "
-                         f"Пиратов на карте: {len(self.pirates)}    "
+                         f"{pirates_label}    "
                          f"Позиция: ({self.player_col}, {self.player_row})    "
                          f"Шагов: {self.steps}    "
                          f"Плот: {self.raft_state_text()}")
@@ -714,22 +872,30 @@ class PaintingMixin:
         painter.drawText(QPoint(14, top_y + 148),
                          f"Кухня: {self.kitchen_text()}")
 
-        # Сообщение о событии или подсказка по управлению
+        # Сообщение о событии или подсказка по управлению:
+        # в пещере подсказки другие — там темно и выход ищут по лестнице
         if self.message:
             painter.setPen(QPen(COLOR_MESSAGE))
             painter.drawText(QPoint(14, top_y + 170), self.message)
+        elif self.in_cave:
+            painter.setPen(QPen(COLOR_HINT))
+            painter.drawText(QPoint(14, top_y + 170), self.cave_hint())
         else:
             painter.setPen(QPen(COLOR_HINT))
             painter.drawText(QPoint(14, top_y + 170),
                              f"1..9, колесо мыши или щелчок — слот панели, "
-                             f"E — использовать предмет.    I — сумка.")
+                             f"E — использовать предмет.    I — сумка.    "
+                             f"Шаг в тёмный грот — пещера с кладом.")
 
         # Подсказка про плот: он же лодка, поэтому на нём и рыбачат,
         # и перебираются на другие острова архипелага
         painter.setPen(QPen(COLOR_HINT))
-        painter.drawText(QPoint(14, top_y + 192),
-                         f"Space / F — рубить, B — плот или костёр, "
-                         f"C — котелок.    На плоту: G — рыбачить, "
-                         f"R — заново, Q — выход")
+        if self.in_cave:
+            painter.drawText(QPoint(14, top_y + 192), self.cave_key_hint())
+        else:
+            painter.drawText(QPoint(14, top_y + 192),
+                             f"Space / F — рубить, B — плот или костёр, "
+                             f"C — котелок.    На плоту: G — рыбачить, "
+                             f"R — заново, Q — выход")
 
         painter.restore()

@@ -48,6 +48,30 @@ class Journey:
         """Идёт к клетке по суше: деревья и скалы поиск пути обходит."""
         return self._go(target, self.world.world, limit)
 
+    def walk_avoiding_caves(self, target, limit=400):
+        """
+        Идёт по острову, не заходя по дороге в пещеры.
+
+        Поиск пути идёт по карте, на которой входы в гроты считаются
+        глухой скалой: иначе человечек свернул бы в тёмную пещеру
+        и оказался бы в другой локации, не дойдя до цели.
+        """
+        view = [[game.ROCK if tile == game.CAVE else tile for tile in row]
+                for row in self.world.world]
+        return self._go(target, view, limit)
+
+    def walk_in_cave(self, target, limit=400):
+        """
+        Идёт по гроту, не наступая на лестницу.
+
+        Шаг на клетку с лестницей выводит из пещеры на остров, поэтому
+        для поиска пути она считается глухой скалой: так человечек
+        обходит весь грот и не выходит наружу раньше времени.
+        """
+        view = [[game.CAVE_WALL if tile == game.CAVE_EXIT else tile
+                 for tile in row] for row in self.world.world]
+        return self._go(target, view, limit)
+
     def sail(self, target, limit=400):
         """
         Гребёт к морской клетке — так же, как игрок гребит стрелками.
@@ -107,26 +131,39 @@ def home_shore(world):
     return None, None
 
 
+def gate_on_island(world, island):
+    """
+    Ищет причал на острове: берег и морскую клетку рядом.
+
+    Возвращает (берег, вода): с этой морской клетки человечек на плоту
+    сходит на берег острова. Если берега нет, возвращает (None, None).
+    """
+    for tile in sorted(island):
+        if world.world[tile[0]][tile[1]] not in game.WALKABLE:
+            continue
+
+        water = game.sea_neighbors(world.world, *tile)
+        if water:
+            drow, dcol = water[0]
+            return tile, (tile[0] + drow, tile[1] + dcol)
+
+    return None, None
+
+
 def far_gate(world):
     """
-    Ищет причал на дальнем острове: берег и морскую клетку рядом.
+    Ищет причал на дальнем острове — до него пешком не дойти.
 
-    Возвращает (остров, берег, вода) — до такого острова пешком
-    не дойти, туда добираются только на плоту.
+    Возвращает (остров, берег, вода): туда добираются только на плоту.
     """
     home = game.reachable_tiles(world.world, game.START)
     far_islands = [island for island in game.land_islands(world.world)
                    if island.isdisjoint(home)]
 
     for island in far_islands:
-        for tile in sorted(island):
-            if world.world[tile[0]][tile[1]] not in game.WALKABLE:
-                continue
-
-            water = game.sea_neighbors(world.world, *tile)
-            if water:
-                drow, dcol = water[0]
-                return island, tile, (tile[0] + drow, tile[1] + dcol)
+        landing, water_cell = gate_on_island(world, island)
+        if landing is not None:
+            return island, landing, water_cell
 
     return None, None, None
 

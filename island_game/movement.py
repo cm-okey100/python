@@ -27,6 +27,10 @@ class MovementMixin:
         и может сойти на берег любого острова — так он и попадает
         на дальние острова архипелага. За край карты плот не выходит:
         там открытое море, и игра на этом не заканчивается.
+
+        Шаг в пещеру — это переход в другую локацию: в тёмный грот,
+        куда человечек переносится за кладом. Уже в гроте шаг на клетку
+        с лестницей (CAVE_EXIT) выводит его обратно на остров.
         """
         if self.game_over:
             return False
@@ -40,17 +44,33 @@ class MovementMixin:
         if not (0 <= new_col < len(self.world[new_row])):
             return self.stop_at_map_edge()
 
+        tile = self.world[new_row][new_col]
+
+        # В пещере своя локация: тут нет ни моря, ни плота, ни пиратов,
+        # а лестница — это выход обратно на остров
+        if self.in_cave:
+            if tile == CAVE_EXIT:
+                return self.leave_cave()
+            if tile not in WALKABLE:
+                return False
+            return self.step_in_cave(new_row, new_col)
+
         # Шаг в собранный плот — человечек забирается на борт
-        if self.world[new_row][new_col] == RAFT:
+        if tile == RAFT:
             return self.board_raft(new_row, new_col)
 
         # На плоту человечек гребёт по морю, а пешком по воде не ходят
-        if self.world[new_row][new_col] == WATER:
+        if tile == WATER:
             if not self.on_raft:
                 return False
             return self.sail_to(new_row, new_col)
 
-        if self.world[new_row][new_col] not in WALKABLE:
+        # Шаг в грот на карте архипелага — это перенос в отдельную
+        # локацию: человечек спускается в тёмную пещеру за кладом
+        if tile == CAVE:
+            return self.enter_cave(new_row, new_col)
+
+        if tile not in WALKABLE:
             return False
 
         # На клетке впереди стоит пират — это удар, а не шаг

@@ -229,6 +229,172 @@ def land_islands(world):
     return islands
 
 
+def cave_chambers(world):
+    """
+    Собирает пещеры карты: список множеств клеток CAVE.
+
+    Пещера — это тёмный грот под скалами: группа клеток CAVE, которые
+    соединяются вверх, вниз, влево и вправо. По этому списку на панели
+    видно, сколько пещер на архипелаге, а самопроверка рассказывает,
+    что в каждой из них лежит.
+    """
+    chambers = []
+    seen = set()
+
+    for r, row in enumerate(world):
+        for c, tile in enumerate(row):
+            if tile != CAVE or (r, c) in seen:
+                continue
+
+            chamber = {(r, c)}
+            queue = [(r, c)]
+            seen.add((r, c))
+
+            while queue:
+                row_index, col_index = queue.pop()
+                for r2, c2 in neighbor_tiles(world, row_index, col_index,
+                                             tiles={CAVE}):
+                    if (r2, c2) in seen:
+                        continue
+                    seen.add((r2, c2))
+                    chamber.add((r2, c2))
+                    queue.append((r2, c2))
+
+            chambers.append(chamber)
+
+    # Большие пещеры идут первыми: в них и клад пожирнее
+    chambers.sort(key=len, reverse=True)
+    return chambers
+
+
+def build_cave_map():
+    """
+    Собирает карту грота по схеме CAVE_PLAN: это отдельная локация.
+
+    '#' становится глухой скалой (CAVE_WALL), '.' — полом грота (CAVE),
+    а 'D' — лестницей на выход наружу (CAVE_EXIT). Карта пещеры маленькая,
+    поэтому в окне она видна целиком — человечек ходит по ней так же,
+    как по острову, только вместо моря вокруг глухая скала.
+    """
+    symbols = {"#": CAVE_WALL, ".": CAVE, "D": CAVE_EXIT}
+
+    return [[symbols[char] for char in line] for line in CAVE_PLAN]
+
+
+def cave_exit(cave_map):
+    """Ищет в гроте клетку с лестницей на выход (CAVE_EXIT)."""
+    for r, row in enumerate(cave_map):
+        for c, tile in enumerate(row):
+            if tile == CAVE_EXIT:
+                return (r, c)
+    return None
+
+
+def cave_entry(cave_map, exit_spot):
+    """
+    Ищет клетку, на которой человечек оказывается, войдя в пещеру.
+
+    Это первая проходимая клетка рядом с лестницей: спустившись в грот,
+    человечек стоит у самого выхода, а клад лежит в глубине — за ним
+    и надо пройти по гроту.
+    """
+    if exit_spot is None:
+        return None
+
+    for spot in neighbor_tiles(cave_map, *exit_spot):
+        if cave_map[spot[0]][spot[1]] == CAVE:
+            return spot
+    return None
+
+
+def cave_loot_spots(cave_map):
+    """Возвращает глубокие клетки грота, по которым раскладывают клад."""
+    return [spot for spot in CAVE_LOOT_SPOTS
+            if cave_map[spot[0]][spot[1]] == CAVE]
+
+
+def cave_depths(cave_map, start):
+    """
+    Считает, сколько шагов по гроту от клетки start до каждой клетки.
+
+    По этим расстояниям видно, где в пещере глубина: чем дальше клетка
+    от входа в грот, тем глубже она спрятана — там и лежит клад.
+    """
+    depths = {start: 0}
+    queue = deque([start])
+
+    while queue:
+        row, col = queue.popleft()
+        for spot in neighbor_tiles(cave_map, row, col, tiles={CAVE}):
+            if spot not in depths:
+                depths[spot] = depths[(row, col)] + 1
+                queue.append(spot)
+
+    return depths
+
+
+def build_caves(world):
+    """
+    Собирает пещеры — отдельные локации под скалами архипелага.
+
+    По списку CAVES для каждой пещеры находится её грот на карте архипелага
+    (группа клеток CAVE, в которой лежит вход), строится карта самой пещеры
+    (CAVE_PLAN), а клад раскладывается по глубоким клеткам грота
+    (CAVE_LOOT_SPOTS). Возвращается список словарей:
+
+        mouth — клетка входа на карте архипелага;
+        cells — все клетки грота на карте архипелага;
+        world — карта пещеры: отдельная локация, которая рисуется вместо карты;
+        items — что лежит в гроте: {(строка, столбец): предмет};
+        exit  — клетка с лестницей на выход;
+        entry — клетка, на которой человечек появляется, войдя в пещеру.
+
+    Пещера без входа на карте или без выхода из грота пропускается.
+    """
+    chambers = cave_chambers(world)
+    caves = []
+
+    for place in CAVES:
+        mouth = tuple(place["mouth"])
+        chamber = next((chamber for chamber in chambers if mouth in chamber),
+                       None)
+        if chamber is None:
+            continue
+
+        cave_map = build_cave_map()
+        exit_spot = cave_exit(cave_map)
+        entry = cave_entry(cave_map, exit_spot)
+        if entry is None:
+            continue
+
+        items = {}
+        for spot, item in zip(cave_loot_spots(cave_map), place["loot"]):
+            items[spot] = item
+
+        caves.append({
+            "mouth": mouth,
+            "cells": set(chamber),
+            "world": cave_map,
+            "items": items,
+            "exit": exit_spot,
+            "entry": entry,
+        })
+
+    return caves
+
+
+def cave_at(caves, row, col):
+    """
+    Ищет пещеру, в которую ведёт клетка карты архипелага (строка, столбец).
+
+    Возвращает саму пещеру или None, если это не вход в грот.
+    """
+    for cave in caves:
+        if (row, col) in cave["cells"]:
+            return cave
+    return None
+
+
 def reachable_by_boat(world, start):
     """
     Клетки, до которых человечек добирается пешком или на плоту.
@@ -345,6 +511,7 @@ def self_check():
     reachable = reachable_tiles(world, start)
     boat = reachable_by_boat(world, start)
     islands = land_islands(world)
+    chambers = cave_chambers(world)
 
     bananas = [spot for spot, item in items.items() if item == BANANA]
     fish = [spot for spot, item in items.items() if item == FISH]
@@ -357,6 +524,8 @@ def self_check():
           f"камера едет за человечком")
     print(f"Островов на карте: {len(islands)} "
           f"(по клеткам суши: {', '.join(str(len(island)) for island in islands)})")
+    print(f"Пещер на карте: {len(chambers)} "
+          f"(по клеткам: {', '.join(str(len(chamber)) for chamber in chambers)})")
     print(f"Стартовая позиция (строка, столбец): {start}")
     print(f"Проходимых клеток: {total}, достижимых пешком: {len(reachable)}, "
           f"а с плотом — {len(boat)}")
@@ -392,6 +561,77 @@ def self_check():
     if far:
         print(f"На дальних островах лежат предметы, до которых доплывают "
               f"на плоту: {sorted(far)}")
+
+    # Пещеры — это отдельные локации: с карты архипелага в каждую ведёт
+    # вход (тёмные клетки CAVE), а внутри человечек ходит по своему гроту
+    # (CAVE_PLAN) и выходит наружу по лестнице. Проверим, что в каждую
+    # пещеру есть вход снаружи, что клад лежит в глубине грота и что
+    # весь грот можно обойти пешком.
+    caves = build_caves(world)
+    if not chambers:
+        print("ВНИМАНИЕ: на карте нет ни одной пещеры.")
+    elif len(caves) != len(chambers):
+        print(f"ВНИМАНИЕ: гротов на карте {len(chambers)}, а описано "
+              f"в CAVES только {len(caves)} пещер.")
+    else:
+        print(f"Пещер-локаций: {len(caves)} — в каждую есть вход снаружи, "
+              f"а внутри свой грот {len(CAVE_PLAN)} x {len(CAVE_PLAN[0])} "
+              f"(в окне виден целиком)")
+
+    for cave in caves:
+        floor = {(r, c) for r, row in enumerate(cave["world"])
+                 for c, tile in enumerate(row) if tile == CAVE}
+        depths = cave_depths(cave["world"], cave["entry"])
+        reached = reachable_tiles(cave["world"], cave["entry"]) & floor
+
+        loot = ", ".join(f"{item} {spot} (шагов от входа: {depths.get(spot)})"
+                         for spot, item in sorted(cave["items"].items()))
+        print(f"Пещера у входа {cave['mouth']}: клад — {loot}; "
+              f"выход {cave['exit']}, человечек появляется в {cave['entry']}")
+
+        if reached != floor:
+            print(f"ВНИМАНИЕ: часть грота не обойти пешком: "
+                  f"{sorted(floor - reached)}")
+        if not cave["items"]:
+            print(f"ВНИМАНИЕ: в пещере у входа {cave['mouth']} пусто.")
+
+        near = [spot for spot in cave["items"] if depths.get(spot, 0) < 5]
+        if near:
+            print(f"ВНИМАНИЕ: клад лежит у самого выхода из грота: {near}")
+
+    shut = []
+    for chamber in chambers:
+        doors = [tile for spot in chamber
+                 for tile in neighbor_tiles(world, *spot)
+                 if tile not in chamber]
+        if not doors:
+            shut.append(chamber)
+
+    if shut:
+        print(f"ВНИМАНИЕ: в пещеры не войти: "
+              f"{[sorted(chamber)[0] for chamber in shut]}")
+    elif chambers:
+        print("В каждую пещеру есть вход снаружи — клад можно достать.")
+
+    # По каждому острову должно можно обойти пешком целиком: иначе
+    # человечек, высадившись на берег, упрётся в скалы и застрянет в тупике
+    split = []
+    for island in islands:
+        walkable_here = {tile for tile in island
+                         if world[tile[0]][tile[1]] in WALKABLE}
+        if not walkable_here:
+            continue
+
+        start_tile = min(walkable_here)
+        reached_here = reachable_tiles(world, start_tile) & walkable_here
+        if reached_here != walkable_here:
+            split.append((start_tile, len(walkable_here) - len(reached_here)))
+
+    if split:
+        print(f"ВНИМАНИЕ: острова распались на куски, часть клеток осталась "
+              f"в тупиках: {split}")
+    else:
+        print("По каждому острову можно обойти пешком все его клетки.")
 
     # Рыбу море выбрасывает на берег: она должна лежать у самой воды,
     # но не в воде — иначе человечек до неё не дойдёт
@@ -460,7 +700,8 @@ def self_check():
         print("ВНИМАНИЕ: на карте только один остров — плоту некуда плыть.")
 
     pirates_cells = {(pirate["row"], pirate["col"]) for pirate in pirates}
-    symbols = {WATER: "~", SAND: ".", GRASS: '"', TREE: "T", ROCK: "O", FIRE: "*"}
+    symbols = {WATER: "~", SAND: ".", GRASS: '"', TREE: "T", ROCK: "O",
+               FIRE: "*", CAVE: "C"}
     item_symbols = {BANANA: "b", FISH: "f"}
     for r, row in enumerate(world):
         line = ""
@@ -476,6 +717,6 @@ def self_check():
         print(line)
 
     print("Обозначения: @ человечек, P пират, b банан, f рыба, w оружие, "
-          "* лагерь с костром")
+          "* лагерь с костром, C пещера")
 
     return start, total, len(reachable)

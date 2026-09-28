@@ -65,26 +65,44 @@ def run(session):
     session.check("человечек посмотрел влево", session.world.facing == (0, -1))
 
     print("5. Оружие усиливает удар")
-    # Оружие подбирается в том порядке, в котором оно лежит на карте:
-    # в руках остаётся самое сильное из найденного, и урон растёт вместе с ним
+    # Оружие подбирается в том порядке, в котором оно лежит в мире:
+    # в руках остаётся самое сильное из найденного, и урон растёт вместе с ним.
+    # Палка и топор лежат на карте архипелага, а копьё и сабля спрятаны
+    # в пещерах: за ними человечек спускается в грот — в отдельную локацию.
+    steps = [(None, (row, col), weapon) for row, col, weapon in game.WEAPON_SPOTS]
+    for cave in session.world.caves:
+        steps += [(cave, spot, item)
+                  for spot, item in sorted(cave["items"].items())
+                  if item in game.WEAPON_DAMAGE]
+
     expected = game.PUNCH_DAMAGE
     best = "кулаки"
-    for row, col, weapon in game.WEAPON_SPOTS:
+    for cave, spot, weapon in steps:
+        if cave is not None:
+            session.check(f"человечек спустился в грот {cave['mouth']}",
+                  session.world.enter_cave(*cave["mouth"]) is True)
+            session.check("пещера — отдельная локация",
+                  session.world.in_cave is True
+                  and session.world.world is cave["world"])
+
+        session.world.player_row, session.world.player_col = spot
+        session.check(f"на клетке {spot} лежит {weapon}", session.world.pick_up() is True)
+
         if game.WEAPON_DAMAGE[weapon] > expected:
             expected = game.WEAPON_DAMAGE[weapon]
             best = weapon
-
-        spot = (row, col)
-        session.world.player_row, session.world.player_col = spot
-        session.check(f"на клетке {spot} лежит {weapon}", session.world.pick_up() is True)
         session.check(f"{weapon}: урон {expected}", session.world.attack_damage() == expected,
               session.world.attack_damage())
         session.check(f"в руках лучшее оружие — {best}",
               session.world.weapon_name() == best, session.world.weapon_name())
 
-    session.check("в инвентаре всё оружие с карты",
+        if cave is not None:
+            session.check("человечек выбрался из грота на остров",
+                  session.world.leave_cave() is True)
+
+    session.check("в инвентаре всё оружие с карты и из пещер",
           sum(1 for item in session.world.inventory if item in game.WEAPON_DAMAGE)
-          == len({weapon for _, _, weapon in game.WEAPON_SPOTS}))
+          == len({weapon for _, _, weapon in steps}))
     session.check("текст инвентаря собирается", game.SABER in session.world.inventory_text(),
           session.world.inventory_text())
 

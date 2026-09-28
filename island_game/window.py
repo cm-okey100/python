@@ -8,6 +8,7 @@
     InventoryMixin (island_game/inventory.py) — сумка и тексты панели
     HotbarMixin    (island_game/hotbar.py)    — панель быстрого доступа
     ActionMixin    (island_game/actions.py)   — бой, рубка, плот, костёр, еда
+    CaveMixin      (island_game/caves.py)     — пещеры как отдельные локации
     MovementMixin  (island_game/movement.py)  — ходьба по карте и клавиши
     PaintingMixin  (island_game/painting.py)  — рисование мира и панели
 
@@ -23,6 +24,7 @@ from .world import *                 # noqa: F401,F403
 from .inventory import InventoryMixin
 from .hotbar import HotbarMixin
 from .actions import ActionMixin
+from .caves import CaveMixin
 from .movement import MovementMixin
 from .painting import PaintingMixin
 
@@ -31,6 +33,7 @@ class GameWorld(
         InventoryMixin,
         HotbarMixin,
         ActionMixin,
+        CaveMixin,
         MovementMixin,
         PaintingMixin,
         QWidget):
@@ -44,8 +47,8 @@ class GameWorld(
         # когда человечек начинает всё заново
         self.initial_world = [row[:] for row in self.world]
 
-        self.setWindowTitle("Выживание на архипелаге — несколько островов, "
-                            "плот-лодка и сигнальный костёр")
+        self.setWindowTitle("Выживание на архипелаге — острова, плот-лодка, "
+                            "сигнальный костёр и пещеры с кладом")
         self.resize(VIEW_COLS * TILE_SIZE,
                     VIEW_ROWS * TILE_SIZE + PANEL_HEIGHT)
         self.setStyleSheet(f"background-color: {COLOR_BG.name()};")
@@ -100,9 +103,17 @@ class GameWorld(
         self.trees = build_trees(self.world)
         self.inventory = {}
 
-        # Сколько островов на карте: видно на панели, а на дальние
+        # Пещеры — отдельные локации: в каждую ведёт вход-грот на карте,
+        # а внутри человечек ходит по карте самой пещеры. Пока он в гроте,
+        # архипелаг откладывается в island_state (см. island_game/caves.py)
+        self.caves = build_caves(self.world)
+        self.cave = None            # человечек сейчас в пещере? (нет)
+        self.island_state = None    # карта архипелага, пока он в гроте
+
+        # Сколько островов и пещер на карте: видно на панели, а на дальние
         # острова человечек перебирается на плоту
         self.island_count = len(land_islands(self.world))
+        self.cave_count = len(self.caves)
 
         self.inventory_open = False   # открыта ли большая сумка
         self.inv_cursor = 0           # выбранный слот: общий у сумки и панели
