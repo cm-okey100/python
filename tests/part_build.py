@@ -227,29 +227,36 @@ def run(session):
           len(game.reachable_tiles(session.world.world, landing)) > 1,
           len(game.reachable_tiles(session.world.world, landing)))
 
-    # У края карты плот дальше не идёт: домой на нём не уплыть
+    # У восточного края открытой карты мир растёт: чем дальше плывёшь,
+    # тем больше карта — и впереди появляются новые острова и пещеры
     session.world.reset_game()
     session.world.pirates = []
     last_col = max(len(row) for row in session.world.world) - 1
     edge = (beach[0], last_col)
-    session.check("у восточного края карты море",
+    session.check("у восточного края открытой карты море",
           session.world.world[edge[0]][edge[1]] == game.WATER, edge)
     session.world.world[edge[0]][edge[1]] = game.RAFT
     session.world.player_row, session.world.player_col = edge
     session.world.on_raft = True
     session.world.raft_spot = edge
+    before = (len(session.world.world), len(session.world.world[0]),
+              session.world.island_count)
 
-    session.check("плот за восточный край карты не выходит",
-          session.world.try_move(0, 1) is False)
-    session.check("человечек остался на краю карты",
-          (session.world.player_row, session.world.player_col) == edge)
+    session.check("плот у восточного края плывёт дальше: карта растёт",
+          session.world.try_move(0, 1) is True)
+    session.check("человечек уплыл на новую часть карты",
+          (session.world.player_row, session.world.player_col)
+          == (edge[0], edge[1] + 1))
+    session.check("карта стала больше, и островов на ней прибавилось",
+          (len(session.world.world), len(session.world.world[0]),
+           session.world.island_count) > before, session.world.map_text())
+    session.check("подсказка про рост карты",
+          "выросла" in session.world.message, session.world.message)
     session.check("игра не окончена: домой на плоту не уплыть",
           session.world.game_over is False)
     session.check("победы нет", session.world.won is False)
-    session.check("подсказка про открытое море",
-          "море" in session.world.message, session.world.message)
 
-    # Северный край карты — тоже открытое море
+    # Северный край карты не растёт — там открытое море
     north = (0, edge[1])
     session.world.world[edge[0]][edge[1]] = game.WATER
     session.world.world[north[0]][north[1]] = game.RAFT
@@ -307,7 +314,8 @@ def run(session):
     session.check("карта с человечком на плоту рисуется без ошибок",
           not session.paint_errors, session.paint_errors[:1])
 
-    # Плот у края карты: дальше открытое море, но игра не заканчивается
+    # Плот у края открытой карты: к востоку карта растёт, поэтому плот
+    # плывёт дальше — впереди открываются новые острова
     session.paint_errors.clear()
     last_col = max(len(row) for row in session.world.world) - 1
     edge = (beach[0], last_col)
@@ -315,7 +323,11 @@ def run(session):
     session.world.world[edge[0]][edge[1]] = game.RAFT
     session.world.player_row, session.world.player_col = edge
     session.world.raft_spot = edge
-    session.check("плот у края карты дальше не идёт", session.world.try_move(0, 1) is False)
+    before = max(len(row) for row in session.world.world)
+    session.check("у края карта растёт: плот плывёт дальше",
+          session.world.try_move(0, 1) is True
+          and max(len(row) for row in session.world.world) > before,
+          (before, max(len(row) for row in session.world.world)))
     session.render()
     session.check("карта с плотом у края карты рисуется без ошибок",
           not session.paint_errors, session.paint_errors[:1])

@@ -24,7 +24,7 @@ def run(session):
     session.world.reset_game()
     session.check("рыба лежит на карте",
           len([i for i in session.world.items.values() if i == game.FISH])
-          == len(game.FISH_SPOTS))
+          >= len(game.FISH_SPOTS))
     session.check("вся рыба лежит у самой воды",
           all(game.sea_neighbors(session.world.world, *spot) for spot in game.FISH_SPOTS),
           game.FISH_SPOTS)

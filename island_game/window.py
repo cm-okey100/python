@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """
-Окно игры GameWorld: собирает воедино сумку, действия, движение и отрисовку.
+Окно игры GameWorld: собирает воедино сумку, действия, рост карты,
+движение и отрисовку.
 
 Класс собран из миксинов — каждый отвечает за свою часть игры и лежит
 в отдельном модуле:
@@ -9,11 +10,16 @@
     HotbarMixin    (island_game/hotbar.py)    — панель быстрого доступа
     ActionMixin    (island_game/actions.py)   — бой, рубка, плот, костёр, еда
     CaveMixin      (island_game/caves.py)     — пещеры как отдельные локации
+    GrowthMixin    (island_game/growth.py)    — рост карты: новые острова
+                                                и пещеры у края мира
     MovementMixin  (island_game/movement.py)  — ходьба по карте и клавиши
     PaintingMixin  (island_game/painting.py)  — рисование мира и панели
 
 Здесь остаётся только состояние игры: создание окна, таймеры и начало
-игры заново.
+игры заново. Карта собирается генератором по зерну WORLD_SEED
+(см. island_game/generator.py), поэтому новая игра всегда начинается
+на той же самой карте — а дальше она растёт, если человечек уплывает
+или уходит далеко на юг и восток.
 """
 
 from PyQt5.QtCore import QTimer
@@ -25,6 +31,7 @@ from .inventory import InventoryMixin
 from .hotbar import HotbarMixin
 from .actions import ActionMixin
 from .caves import CaveMixin
+from .growth import GrowthMixin
 from .movement import MovementMixin
 from .painting import PaintingMixin
 
@@ -34,6 +41,7 @@ class GameWorld(
         HotbarMixin,
         ActionMixin,
         CaveMixin,
+        GrowthMixin,
         MovementMixin,
         PaintingMixin,
         QWidget):
@@ -41,14 +49,16 @@ class GameWorld(
 
     def __init__(self, world=None):
         super().__init__()
-        self.world = world if world is not None else build_world()
 
-        # Копия исходной карты: по ней игра возвращает срубленные деревья,
-        # когда человечек начинает всё заново
-        self.initial_world = [row[:] for row in self.world]
+        # Своя карта (world=...) берётся как образец, а обычная игра
+        # собирает мир генератором по зерну WORLD_SEED: острова, пальмы
+        # и пещеры встают на свои места сами (см. build_world)
+        self.template = world
+        self.seed = getattr(world, "seed", WORLD_SEED)
+        self.world = world if world is not None else build_world(self.seed)
 
-        self.setWindowTitle("Выживание на архипелаге — острова, плот-лодка, "
-                            "сигнальный костёр и пещеры с кладом")
+        self.setWindowTitle("Выживание на архипелаге — живая карта: "
+                            "автогенерация островов и пещер")
         self.resize(VIEW_COLS * TILE_SIZE,
                     VIEW_ROWS * TILE_SIZE + PANEL_HEIGHT)
         self.setStyleSheet(f"background-color: {COLOR_BG.name()};")
@@ -92,11 +102,16 @@ class GameWorld(
     # -----------------------------------------------------------------
     def reset_game(self):
         """
-        Начинает игру заново: возвращает деревья, предметы и пиратов
-        на свои места и ставит человечка на стартовую клетку.
+        Начинает игру заново: собирает карту, возвращает деревья,
+        предметы и пиратов на свои места и ставит человечка на стартовую
+        клетку.
+
+        Карта собирается заново по тому же зерну (или копируется мир,
+        переданный в world=...): сгенерированные острова, пальмы и пещеры
+        встают точно на те же места, а всё, что человечек успел срубить
+        и съесть, возвращается.
         """
-        # Срубленные деревья возвращаются: карта берётся из исходной копии
-        self.world = [row[:] for row in self.initial_world]
+        self.world = fresh_world(self.template, self.seed)
 
         self.items = build_items(self.world)
         self.pirates = build_pirates(self.world)
@@ -111,9 +126,11 @@ class GameWorld(
         self.island_state = None    # карта архипелага, пока он в гроте
 
         # Сколько островов и пещер на карте: видно на панели, а на дальние
-        # острова человечек перебирается на плоту
+        # острова человечек перебирается на плоту. Сгенерированных островов
+        # становится больше, когда карта растёт (см. island_game/growth.py)
         self.island_count = len(land_islands(self.world))
         self.cave_count = len(self.caves)
+        self.growth_count = 0         # сколько раз карта выросла за игру
 
         self.inventory_open = False   # открыта ли большая сумка
         self.inv_cursor = 0           # выбранный слот: общий у сумки и панели

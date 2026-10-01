@@ -831,8 +831,9 @@ class PaintingMixin:
         painter.setPen(QPen(COLOR_TITLE))
         painter.setFont(QFont("DejaVu Sans", 11, QFont.Bold))
         painter.drawText(QPoint(14, top_y + 24),
-                         f"{self.location_title()} — шаг 11: островов "
-                         f"{self.island_count}, пещер {self.cave_count}")
+                         f"{self.location_title()} — шаг 12: живая карта, "
+                         f"островов {self.island_count}, "
+                         f"пещер {self.cave_count}")
 
         # Здоровье человечка: число и цветная полоска
         painter.setPen(QPen(COLOR_TEXT))
@@ -859,11 +860,13 @@ class PaintingMixin:
                          f"Шагов: {self.steps}    "
                          f"Плот: {self.raft_state_text()}")
 
-        # Сумка и панель быстрого доступа: что выбрано и сколько занято
+        # Сумка и панель быстрого доступа: что выбрано и сколько занято,
+        # а рядом — размер карты: она растёт, пока человечек ищет путь
         painter.drawText(QPoint(14, top_y + 98),
                          f"Панель быстрого доступа — {self.hotbar_slot_text()}"
                          f"    Сумка: {len(self.inventory_order())}"
-                         f"/{INVENTORY_SLOTS}")
+                         f"/{INVENTORY_SLOTS}"
+                         f"    Карта: {self.map_text()}")
 
         # Сколько брёвен собрано и на что их уже хватает
         painter.drawText(QPoint(14, top_y + 126), self.wood_progress_text())
@@ -888,14 +891,16 @@ class PaintingMixin:
                              f"Шаг в тёмный грот — пещера с кладом.")
 
         # Подсказка про плот: он же лодка, поэтому на нём и рыбачат,
-        # и перебираются на другие острова архипелага
+        # и перебираются на другие острова. Заодно напоминание, что карта
+        # растёт: у южного и восточного края появляются новые острова
         painter.setPen(QPen(COLOR_HINT))
         if self.in_cave:
             painter.drawText(QPoint(14, top_y + 192), self.cave_key_hint())
         else:
             painter.drawText(QPoint(14, top_y + 192),
                              f"Space / F — рубить, B — плот или костёр, "
-                             f"C — котелок.    На плоту: G — рыбачить, "
+                             f"C — котелок, G — рыбачить.    К югу и востоку "
+                             f"карта растёт: там новые острова и пещеры.    "
                              f"R — заново, Q — выход")
 
         painter.restore()

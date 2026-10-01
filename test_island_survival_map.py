@@ -2,8 +2,8 @@
 """
 Проверка «карты архипелага»: рубка деревьев, костёр, плот-лодка,
 рыбалка, готовка еды прямо на карте, сумка с предметами, хотбар,
-пещеры как отдельные локации с кладом и сквозное прохождение
-до дальнего острова.
+пещеры как отдельные локации с кладом, автогенерация островов и
+пещер и рост карты (чем дальше заходит человечек, тем больше мир).
 
 Тест идёт без графического окна (Qt-платформа offscreen), поэтому его
 можно запускать в обычном терминале без дисплея. Он проверяет не только
@@ -22,6 +22,7 @@
     tests/part_hotbar.py   — разделы 23-24: панель быстрого доступа (хотбар)
     tests/part_journey.py  — раздел 25: сквозное прохождение всей игры
     tests/part_cave.py     — раздел 26: пещеры — отдельные локации с кладом
+    tests/part_grow.py     — раздел 27: генератор островов и пещер, рост карты
 
 Запуск:
     python3 test_island_survival_map.py
@@ -38,8 +39,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from tests import (part_bag, part_build, part_cave, part_combat,
-                   part_draw_map, part_food, part_hotbar, part_journey,
-                   part_start)
+                   part_draw_map, part_food, part_grow, part_hotbar,
+                   part_journey, part_start)
 from tests.harness import Session
 
 # Разделы идут строго по порядку: они передают состояние друг другу.
@@ -53,6 +54,7 @@ SECTIONS = (
     part_hotbar,     # 23-24: панель быстрого доступа как в Minecraft
     part_journey,    # 25: сквозное прохождение — дальний остров и костёр
     part_cave,       # 26: пещеры — отдельные локации с кладом
+    part_grow,       # 27: автогенерация островов и пещер и рост карты
 )
 
 

@@ -26,7 +26,7 @@ def run(session):
           game.START)
     session.check("здоровье 100", session.world.health == game.PLAYER_MAX_HEALTH)
     session.check("пираты расставлены по карте",
-          len(session.world.pirates) == len(game.PIRATE_SPOTS), session.world.pirates)
+          len(session.world.pirates) >= len(game.PIRATE_SPOTS), session.world.pirates)
     session.check("все пираты далеко от старта",
           all(game.manhattan((p["row"], p["col"]), session.player) >= game.PIRATE_SPAWN_DISTANCE
               for p in session.world.pirates))

@@ -136,11 +136,12 @@ def run(session):
     session.press(Qt.Key_R)
     session.check("R начинает игру заново",
           session.world.game_over is False and session.world.health == game.PLAYER_MAX_HEALTH)
-    session.check("пираты вернулись", len(session.world.pirates) == len(game.PIRATE_SPOTS))
+    session.check("пираты вернулись",
+          len(session.world.pirates) >= len(game.PIRATE_SPOTS))
     session.check("островов на карте не изменилось",
           session.world.island_count == len(game.land_islands(session.world.world)))
     session.check("предметы вернулись на карту",
-          len(session.world.items) == (len(game.BANANA_SPOTS) + len(game.FISH_SPOTS)
+          len(session.world.items) >= (len(game.BANANA_SPOTS) + len(game.FISH_SPOTS)
                                + len(game.WEAPON_SPOTS)))
     session.check("инвентарь пуст после рестарта", session.world.inventory == {})
     session.check("таймер пиратов снова запущен", session.world.pirate_timer.isActive())
