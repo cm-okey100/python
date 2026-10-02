@@ -26,26 +26,145 @@ from .generator import *             # noqa: F401,F403
 from .texts import ingredients_text
 
 
+class WorldRow(list):
+    """
+    Строка карты: список клеток плюс сдвиг по столбцам.
+
+    Индекс клетки в строке — это её координата на карте, а сдвиг col0
+    говорит, с какой координаты строка начинается (он бывает и
+    отрицательным: карта растёт на запад). Благодаря сдвигу новые клетки
+    просто приписываются слева, а координаты уже открытых клеток
+    не меняются — предметы, пираты и пещеры остаются там, где были.
+    """
+
+    def __init__(self, tiles, col0=0):
+        super().__init__(tiles)
+        self.col0 = col0
+
+    def __getitem__(self, col):
+        """Возвращает клетку по её координате на карте (или срез списка)."""
+        if isinstance(col, slice):
+            return super().__getitem__(col)
+        return super().__getitem__(self.index_of(col))
+
+    def __setitem__(self, col, value):
+        """Кладёт клетку по её координате на карте (или срез списка)."""
+        if isinstance(col, slice):
+            super().__setitem__(col, value)
+            return
+        super().__setitem__(self.index_of(col), value)
+
+    def index_of(self, col):
+        """Переводит координату клетки в номер в строке."""
+        index = col - self.col0
+        if not 0 <= index < len(self):
+            raise IndexError(f"на карте нет клетки со столбцом {col}")
+        return index
+
+    def grow_west(self, count, tile):
+        """Приписывает клетки с запада: строка начинается раньше."""
+        self[:0] = [tile] * count
+        self.col0 -= count
+
+    def grow_east(self, count, tile):
+        """Приписывает клетки с востока: строка становится длиннее."""
+        self.extend([tile] * count)
+
+    def copy(self):
+        """Копия строки вместе со сдвигом координат."""
+        return WorldRow(list(self), self.col0)
+
+
 class WorldMap(list):
     """
     Карта мира: строки клеток плюс памятки о том, откуда они взялись.
 
-    Это обычный список строк — по нему ходит человечек и его читает
-    весь остальной код, — но с двумя памятками:
+    Это список строк — по нему ходит человечек и его читает весь
+    остальной код, — но со сдвигом координат и двумя памятками:
 
-        seed  — зерно мира: по нему карта собирается заново при R
-                и остаётся той же самой;
-        plans — что генератор нашёл в каждом чанке: {(чанк_строка,
-                чанк_столбец): план} (см. island_game/generator.py).
+        row0, col0 — координаты левой верхней клетки карты: карта растёт
+                     во все стороны, поэтому они бывают отрицательными,
+                     а координаты уже открытых клеток при этом не меняются;
+        seed       — зерно мира: по нему карта собирается заново при R
+                     и остаётся той же самой;
+        plans      — что генератор нашёл в каждом чанке: {(чанк_строка,
+                     чанк_столбец): план} (см. island_game/generator.py).
 
     По планам игра и раскладывает предметы, деревья, пиратов и пещеры:
     так всё, что генератор придумал для острова, попадает на карту.
     """
 
-    def __init__(self, rows, seed=WORLD_SEED):
+    def __init__(self, rows, seed=WORLD_SEED, row0=0, col0=0):
         super().__init__(rows)
         self.seed = seed
         self.plans = {}
+        self.row0 = row0
+        self.col0 = col0
+
+    def __getitem__(self, row):
+        """Возвращает строку по её координате на карте (или срез списка)."""
+        if isinstance(row, slice):
+            return super().__getitem__(row)
+        return super().__getitem__(self.index_of(row))
+
+    def __setitem__(self, row, value):
+        """Ставит строку по её координате на карте (или срез списка)."""
+        if isinstance(row, slice):
+            super().__setitem__(row, value)
+            return
+        super().__setitem__(self.index_of(row), value)
+
+    def index_of(self, row):
+        """Переводит координату строки в её номер на карте."""
+        index = row - self.row0
+        if not 0 <= index < len(self):
+            raise IndexError(f"на карте нет строки {row}")
+        return index
+
+    def inside(self, row, col):
+        """Правда ли клетка лежит на карте: за краем карты уже море."""
+        if not len(self) or not len(self[0]):
+            return False
+        if not self.row0 <= row < self.row0 + len(self):
+            return False
+        return self.col0 <= col < self.col0 + len(self[row])
+
+    def copy(self):
+        """Копия карты вместе со сдвигом координат и планами чанков."""
+        fresh = WorldMap([row.copy() for row in self], self.seed,
+                         self.row0, self.col0)
+        fresh.plans = dict(self.plans)
+        return fresh
+
+
+def map_inside(world, row, col):
+    """
+    Лежит ли клетка на карте: у растущей карты координаты со сдвигом.
+
+    Такую же проверку умеет и обычный список строк (например, карта
+    грота): она нужна, чтобы один и тот же поиск пути работал и на
+    большой карте мира, и в пещере.
+    """
+    inside = getattr(world, "inside", None)
+    if inside is not None:
+        return inside(row, col)
+    if not len(world) or not len(world[0]):
+        return False
+    return 0 <= row < len(world) and 0 <= col < len(world[row])
+
+
+def map_cells(world):
+    """
+    Перебирает клетки карты: (строка, столбец, клетка).
+
+    Координаты идут с учётом сдвига, поэтому у карты, выросшей на север
+    или запад, они бывают отрицательными.
+    """
+    row0 = getattr(world, "row0", 0)
+    for index, row in enumerate(world):
+        col0 = getattr(row, "col0", 0)
+        for col_index, tile in enumerate(row):
+            yield row0 + index, col0 + col_index, tile
 
 
 def world_plans(world, plans=None):
@@ -95,7 +214,7 @@ def build_world(seed=WORLD_SEED):
     rows = INITIAL_CHUNK_ROWS * CHUNK_SIZE
     cols = INITIAL_CHUNK_COLS * CHUNK_SIZE
 
-    world = WorldMap([[WATER] * cols for _ in range(rows)], seed)
+    world = WorldMap([WorldRow([WATER] * cols) for _ in range(rows)], seed)
 
     # Домашний архипелаг переносится на своё место: вокруг него уже море,
     # а по краям отведённых ему чанков остаются свободные водные клетки
@@ -132,14 +251,18 @@ def fresh_world(world=None, seed=WORLD_SEED):
     Собирает карту для новой игры.
 
     Если игре передали готовый мир (world=...), он копируется вместе
-    с планами чанков, а обычная игра собирает мир заново по зерну:
-    так генератор ставит все острова, пальмы и пещеры на те же самые
-    места, а всё, что человечек успел срубить, возвращается.
+    с планами чанков и сдвигом координат, а обычная игра собирает мир
+    заново по зерну: так генератор ставит все острова, пальмы и пещеры
+    на те же самые места, а всё, что человечек успел срубить, возвращается.
     """
     if world is None:
         return build_world(seed)
 
-    fresh = WorldMap([row[:] for row in world], getattr(world, "seed", seed))
+    fresh = WorldMap([WorldRow(list(row), getattr(row, "col0", 0))
+                      for row in world],
+                     getattr(world, "seed", seed),
+                     getattr(world, "row0", 0),
+                     getattr(world, "col0", 0))
     fresh.plans = dict(getattr(world, "plans", {}))
     return fresh
 
@@ -152,9 +275,7 @@ def touches_water(world, row, col):
 
             r = row + dr
             c = col + dc
-            if not (0 <= r < len(world)):
-                return True
-            if not (0 <= c < len(world[r])):
+            if not map_inside(world, r, c):
                 return True
             if world[r][c] == WATER:
                 return True
@@ -172,7 +293,7 @@ def sea_neighbors(world, row, col):
     for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1)):
         r = row + dr
         c = col + dc
-        if not (0 <= r < len(world)) or not (0 <= c < len(world[r])):
+        if not map_inside(world, r, c):
             continue
         if world[r][c] == WATER:
             directions.append((dr, dc))
@@ -205,7 +326,7 @@ def build_items(world, plans=None):
 
     def put(row, col, item):
         """Кладёт предмет на карту, если до клетки можно дойти."""
-        if 0 <= row < len(world) and 0 <= col < len(world[row]):
+        if map_inside(world, row, col):
             if world[row][col] in WALKABLE:
                 items[(row, col)] = item
 
@@ -244,7 +365,7 @@ def build_pirates(world, plans=None):
 
     pirates = []
     for r, c in spots:
-        if 0 <= r < len(world) and 0 <= c < len(world[r]):
+        if map_inside(world, r, c):
             if world[r][c] in WALKABLE:
                 pirates.append({"row": r, "col": c, "health": PIRATE_HEALTH})
     return pirates
@@ -267,10 +388,9 @@ def build_trees(world, plans=None):
                 trees[tuple(spot)] = TREE_STRENGTH
         return trees
 
-    for r, row in enumerate(world):
-        for c, tile in enumerate(row):
-            if tile == TREE:
-                trees[(r, c)] = TREE_STRENGTH
+    for row, col, tile in map_cells(world):
+        if tile == TREE:
+            trees[(row, col)] = TREE_STRENGTH
     return trees
 
 
@@ -279,24 +399,27 @@ def find_start(world):
     Ищет стартовую позицию игрока — домашний остров, клетку START.
 
     Если заданная клетка почему-то оказалась занята (море, дерево или
-    скала), позиция ищется по старинке: ближайшая проходимая клетка
-    к центру карты.
+    скала), позиция ищется рядом: ближайшая проходимая клетка к старту.
     """
     row, col = START
-    if (0 <= row < len(world) and 0 <= col < len(world[row])
-            and world[row][col] in WALKABLE):
+    if map_inside(world, row, col) and world[row][col] in WALKABLE:
         return (row, col)
 
-    center_row = len(world) // 2
-    center_col = len(world[center_row]) // 2
+    if not len(world) or not len(world[0]):
+        return START
 
-    for radius in range(max(len(world), len(world[center_row]))):
-        for r in range(center_row - radius, center_row + radius + 1):
-            for c in range(center_col - radius, center_col + radius + 1):
-                if 0 <= r < len(world) and 0 <= c < len(world[r]):
-                    if world[r][c] in WALKABLE:
-                        return (r, c)
-    return (0, 0)
+    reach = len(world) + len(world[0])
+    for radius in range(reach):
+        for drow in range(-radius, radius + 1):
+            for dcol in range(-radius, radius + 1):
+                if abs(drow) + abs(dcol) != radius:
+                    continue
+                r = row + drow
+                c = col + dcol
+                if map_inside(world, r, c) and world[r][c] in WALKABLE:
+                    return (r, c)
+
+    return START
 
 
 def reachable_tiles(world, start):
@@ -309,9 +432,7 @@ def reachable_tiles(world, start):
         for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1)):
             r = row + dr
             c = col + dc
-            if not (0 <= r < len(world)):
-                continue
-            if not (0 <= c < len(world[r])):
+            if not map_inside(world, r, c):
                 continue
             if world[r][c] not in WALKABLE:
                 continue
@@ -324,7 +445,7 @@ def reachable_tiles(world, start):
 
 def walkable_count(world):
     """Считает все проходимые клетки карты."""
-    return sum(1 for row in world for tile in row if tile in WALKABLE)
+    return sum(1 for _, _, tile in map_cells(world) if tile in WALKABLE)
 
 
 def land_islands(world):
@@ -340,26 +461,25 @@ def land_islands(world):
     islands = []
     seen = set()
 
-    for r, row in enumerate(world):
-        for c, tile in enumerate(row):
-            if tile not in LAND_TILES or (r, c) in seen:
-                continue
+    for r, c, tile in map_cells(world):
+        if tile not in LAND_TILES or (r, c) in seen:
+            continue
 
-            island = {(r, c)}
-            queue = [(r, c)]
-            seen.add((r, c))
+        island = {(r, c)}
+        queue = [(r, c)]
+        seen.add((r, c))
 
-            while queue:
-                row_index, col_index = queue.pop()
-                for r2, c2 in neighbor_tiles(world, row_index, col_index,
-                                             tiles=LAND_TILES):
-                    if (r2, c2) in seen:
-                        continue
-                    seen.add((r2, c2))
-                    island.add((r2, c2))
-                    queue.append((r2, c2))
+        while queue:
+            row_index, col_index = queue.pop()
+            for r2, c2 in neighbor_tiles(world, row_index, col_index,
+                                         tiles=LAND_TILES):
+                if (r2, c2) in seen:
+                    continue
+                seen.add((r2, c2))
+                island.add((r2, c2))
+                queue.append((r2, c2))
 
-            islands.append(island)
+        islands.append(island)
 
     # Большие острова идут первыми: домашний остров — самый крупный
     islands.sort(key=len, reverse=True)
@@ -380,8 +500,10 @@ def cave_chambers(world, chunks=None):
     карту. Сгенерированный грот всегда лежит целиком в своём чанке
     (остров не касается края чанка), поэтому поиск по чанку его находит.
     """
+    row0 = getattr(world, "row0", 0)
+    col0 = getattr(world, "col0", 0)
     if chunks is None:
-        areas = [((0, len(world)), (0, len(world[0])))]
+        areas = [((row0, row0 + len(world)), (col0, col0 + len(world[0])))]
     else:
         areas = [((chunk_row * CHUNK_SIZE, (chunk_row + 1) * CHUNK_SIZE),
                   (chunk_col * CHUNK_SIZE, (chunk_col + 1) * CHUNK_SIZE))
@@ -619,50 +741,96 @@ def grow_world(world, row, col, chunks=GROW_CHUNKS,
     """
     Достраивает карту: чем дальше заходит человечек, тем больше мир.
 
-    Карта растёт на юг и на восток — туда, куда открыт путь по морю.
-    Как только человечек подходит к краю открытого мира ближе чем на
-    margin_chunks чанков, к карте приписываются новые чанки (по chunks
-    с каждой нужной стороны), и генератор тут же придумывает, что на них
+    Карта растёт во все стороны: у какого края открытого мира человечек
+    оказался, с той стороны и приписываются новые чанки (по chunks с
+    каждой нужной стороны), а генератор тут же придумывает, что на них
     есть: острова, пальмы, бананы, рыбу, пиратов и пещеры с кладом.
+
+    Координаты уже открытых клеток при этом не меняются: карта помнит,
+    с какой клетки начинается (row0, col0 — см. WorldMap), поэтому рост
+    на север и запад не сдвигает ни предметы, ни пиратов, ни человечка.
 
     Возвращает список новых чанков [(чанк_строка, чанк_столбец), ...] —
     по нему игра добавляет на карту находки, — или None, если человечек
     далеко от края: карта и так достаточно большая.
     """
+    if not hasattr(world, "inside"):
+        return None                     # у карты грота края не растут
+
     if not len(world) or not len(world[0]):
         return None
 
     rows = len(world)
     cols = len(world[0])
-    chunk_rows = rows // CHUNK_SIZE
-    chunk_cols = cols // CHUNK_SIZE
+    row0 = world.row0
+    col0 = world.col0
 
     margin = margin_chunks * CHUNK_SIZE
-    grow_cols = col >= cols - margin     # человечек подошёл к восточному краю
-    grow_rows = row >= rows - margin     # и/или к южному краю карты
-    if not grow_cols and not grow_rows:
+    grow_north = row < row0 + margin       # человечек подошёл к северному краю
+    grow_south = row >= row0 + rows - margin
+    grow_west = col < col0 + margin
+    grow_east = col >= col0 + cols - margin
+    if not (grow_north or grow_south or grow_west or grow_east):
         return None
 
-    seed = getattr(world, "seed", WORLD_SEED)
-    new_chunks = []
+    chunk_rows = (row0 // CHUNK_SIZE, (row0 + rows) // CHUNK_SIZE)
+    chunk_cols = (col0 // CHUNK_SIZE, (col0 + cols) // CHUNK_SIZE)
 
-    if grow_cols:
-        # к востоку приписываются столбцы: все строки карты становятся шире
+    count = chunks * CHUNK_SIZE
+
+    if grow_west:
+        # к западу клетки приписываются слева: строки начинаются раньше
         for map_row in world:
-            map_row.extend([WATER] * (chunks * CHUNK_SIZE))
-        for chunk_row in range(chunk_rows):
-            for chunk_col in range(chunk_cols, chunk_cols + chunks):
-                new_chunks.append((chunk_row, chunk_col))
+            map_row.grow_west(count, WATER)
+        cols += count
+        col0 -= count
 
-    if grow_rows:
-        # к югу приписываются строки — уже на всю ширину карты
-        for _ in range(chunks * CHUNK_SIZE):
-            world.append([WATER] * len(world[0]))
-        for chunk_row in range(chunk_rows, chunk_rows + chunks):
-            for chunk_col in range(chunk_cols + (chunks if grow_cols else 0)):
-                new_chunks.append((chunk_row, chunk_col))
+    if grow_east:
+        # к востоку строки становятся длиннее
+        for map_row in world:
+            map_row.grow_east(count, WATER)
+        cols += count
 
+    if grow_north:
+        # к северу приписываются новые строки сверху
+        for _ in range(count):
+            world.insert(0, WorldRow([WATER] * cols, col0))
+        rows += count
+        row0 -= count
+
+    if grow_south:
+        # к югу — новые строки снизу
+        for _ in range(count):
+            world.append(WorldRow([WATER] * cols, col0))
+        rows += count
+
+    # Новые координаты краёв нужны генератору: он пишет клетки по карте
+    world.row0 = row0
+    world.col0 = col0
+
+    grown_rows = ((row0 // CHUNK_SIZE, chunk_rows[0]),        # север
+                  (chunk_rows[1], (row0 + rows) // CHUNK_SIZE))  # юг
+    grown_cols = ((col0 // CHUNK_SIZE, chunk_cols[0]),        # запад
+                  (chunk_cols[1], (col0 + cols) // CHUNK_SIZE))  # восток
+
+    all_cols = range(grown_cols[0][0], grown_cols[1][1])
+    middle_rows = range(chunk_rows[0], chunk_rows[1])
+
+    new_chunks = [(chunk_row, chunk_col)
+                  for chunk_row in range(*grown_rows[0])
+                  for chunk_col in all_cols]
+    new_chunks += [(chunk_row, chunk_col)
+                   for chunk_row in range(*grown_rows[1])
+                   for chunk_col in all_cols]
+    new_chunks += [(chunk_row, chunk_col)
+                   for chunk_row in middle_rows
+                   for chunk_col in range(*grown_cols[0])]
+    new_chunks += [(chunk_row, chunk_col)
+                   for chunk_row in middle_rows
+                   for chunk_col in range(*grown_cols[1])]
     new_chunks = list(dict.fromkeys(new_chunks))
+
+    seed = getattr(world, "seed", WORLD_SEED)
     plans = getattr(world, "plans", None)
     for chunk_row, chunk_col in new_chunks:
         plan = generate_chunk(world, chunk_row, chunk_col, seed)
@@ -702,7 +870,7 @@ def reachable_by_boat(world, start):
         for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1)):
             r = row + dr
             c = col + dc
-            if not (0 <= r < len(world)) or not (0 <= c < len(world[r])):
+            if not map_inside(world, r, c):
                 continue
             if world[r][c] not in WALKABLE and world[r][c] != WATER:
                 continue
@@ -735,7 +903,7 @@ def neighbor_tiles(world, row, col, tiles=WALKABLE):
     for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1)):
         r = row + dr
         c = col + dc
-        if not (0 <= r < len(world)) or not (0 <= c < len(world[r])):
+        if not map_inside(world, r, c):
             continue
         if world[r][c] in tiles:
             neighbors.append((r, c))
@@ -795,8 +963,9 @@ def self_check():
 
     Заодно проверяется автогенерация: у сгенерированных островов должны
     быть пальмы с бананами, рыба на берегу и пират, у каждой пещеры —
-    клад в глубине грота, а карта должна расти, когда человечек
-    подходит к её южному или восточному краю.
+    клад в глубине грота, а карта должна расти у любого своего края —
+    и на юге с востоком, и на севере с западом, не сдвигая при этом
+    координаты уже открытых клеток.
     """
     world = build_world()
     start = find_start(world)
@@ -1069,16 +1238,23 @@ def self_check():
     print("Обозначения: @ человечек, P пират, b банан, f рыба, w оружие, "
           "* лагерь с костром, C вход в пещеру")
 
-    # И самое главное: карта растёт. Поставим человечка у самого южного
-    # и восточного края — генератор тут же припишет новые чанки с островами
-    before = (len(world), len(world[0]))
-    grown = grow_world(world, len(world) - 1, len(world[0]) - 1)
-    after = (len(world), len(world[0]))
-    if grown and after > before:
-        print(f"Карта растёт: у края открылись {len(grown)} новых чанков, "
-              f"карта стала {after[0]} x {after[1]} клеток, а островов "
-              f"на ней — {len(land_islands(world))}. Чем дальше заходит "
-              f"человечек, тем больше карта.")
+    # И самое главное: карта растёт во все стороны. Поставим человечка
+    # в юго-восточный угол карты, а потом в северо-западный — генератор
+    # припишет новые чанки, а координаты старых клеток не сдвинутся
+    before = (world.row0, world.col0, len(world), len(world[0]))
+    grown_south = grow_world(world, world.row0 + len(world) - 1,
+                             world.col0 + len(world[0]) - 1)
+    grown_north = grow_world(world, world.row0, world.col0)
+    after = (world.row0, world.col0, len(world), len(world[0]))
+    if grown_south and grown_north:
+        print(f"Карта растёт во все стороны: у южного и восточного края "
+              f"открылись {len(grown_south)} новых чанков, у северного "
+              f"и западного — {len(grown_north)}. Карта стала "
+              f"{after[2]} x {after[3]} клеток и занимает клетки "
+              f"{after[0]}..{after[0] + after[2] - 1} по строкам и "
+              f"{after[1]}..{after[1] + after[3] - 1} по столбцам, "
+              f"а островов на ней — {len(land_islands(world))}. "
+              f"Чем дальше заходит человечек, тем больше карта.")
     else:
         print("ВНИМАНИЕ: у края карта не выросла — так быть не должно.")
 

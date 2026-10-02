@@ -166,16 +166,18 @@ def run(session):
           again == world and game.world_plans(again) == game.world_plans(world))
     other = game.build_world(game.WORLD_SEED + 1)
     session.check("с другим зерном мир получается другим",
-          any(other[row][col] != world[row][col]
-              for row in range(len(world)) for col in range(len(world[0]))
+          any(tile != world[row][col]
+              for row, col, tile in game.map_cells(other)
               if not game.in_home(row, col)))
 
     # 5. Карта растёт: уводим человечка к южному и восточному краю мира
     session.world.reset_game()
     session.world.pirates = []
     world = session.world.world
-    session.world.player_row = len(world) - 1
-    session.world.player_col = len(world[0]) - 1
+    bottom = world.row0 + len(world)
+    right = world.col0 + len(world[0])
+    session.world.player_row = bottom - 1
+    session.world.player_col = right - 1
     before = (len(world), len(world[0]), session.world.island_count,
               session.world.cave_count, len(session.world.trees),
               len(session.world.items))
@@ -200,12 +202,12 @@ def run(session):
     session.check("на новых чанках появились острова",
           bool([spot for island in game.land_islands(world)
                 for spot in island
-                if spot[0] >= before[0] or spot[1] >= before[1]]))
+                if spot[0] >= bottom or spot[1] >= right]))
     session.check("на новых островах есть клад и пещеры",
-          any(spot[0] >= before[0] or spot[1] >= before[1]
+          any(spot[0] >= bottom or spot[1] >= right
               for spot in session.world.items)
-          and any(cave["mouth"][0] >= before[0]
-                  or cave["mouth"][1] >= before[1]
+          and any(cave["mouth"][0] >= bottom
+                  or cave["mouth"][1] >= right
                   for cave in session.world.caves))
     session.check("в сообщении видно, что карта выросла",
           "выросла" in session.world.message, session.world.message)
@@ -213,7 +215,36 @@ def run(session):
           "клеток" in session.world.map_text(), session.world.map_text())
 
 
-    # 6. В сгенерированную пещеру можно спуститься, забрать клад
+    # 6. Карта растёт и на север с западом: человечек у северо-западного
+    # края — и координаты уже открытых клеток при этом не сдвигаются
+    corner = (session.world.world.row0, session.world.world.col0)
+    home_before = {spot for island in game.land_islands(session.world.world)
+                   for spot in island if game.in_home(*spot)}
+    session.world.player_row, session.world.player_col = corner
+    session.check("карта растёт и у северо-западного края",
+          session.world.grow_map() is True, session.world.message)
+    session.check("карта выросла на север и на запад: координаты ушли в минус",
+          session.world.world.row0 < corner[0]
+          and session.world.world.col0 < corner[1],
+          (session.world.world.row0, session.world.world.col0))
+    session.check("координаты уже открытых клеток не сдвинулись",
+          game.find_start(session.world.world) == game.START
+          and session.world.world[game.START[0]][game.START[1]] in game.WALKABLE,
+          (game.START, session.world.world.row0, session.world.world.col0))
+    session.check("на северо-западе появились новые острова",
+          any(spot[0] < corner[0] or spot[1] < corner[1]
+              for island in game.land_islands(session.world.world)
+              for spot in island))
+    session.check("домашний архипелаг остался на своих клетках",
+          {spot for island in game.land_islands(session.world.world)
+           for spot in island if game.in_home(*spot)} == home_before)
+    session.check("человечек и его вещи остались там же, где были",
+          (session.world.player_row, session.world.player_col) == corner
+          and all(session.world.world.row0 <= spot[0] < session.world.world.row0
+                  + len(session.world.world) for spot in list(session.world.items)
+                  + list(session.world.trees)))
+
+    # 7. В сгенерированную пещеру можно спуститься, забрать клад
     # и вернуться на тот же остров через лестницу
     cave = [cave for cave in session.world.caves
             if cave["mouth"][0] >= before[0]
@@ -242,20 +273,43 @@ def run(session):
     session.check("человечек вернулся на тот же остров, к тому же входу",
           (session.world.player_row, session.world.player_col) == cave["mouth"])
 
-    # 7. Север и запад — край мира: там карта не растёт
-    session.world.player_row, session.world.player_col = 0, 0
-    session.check("у северо-западного края карта не растёт",
-          session.world.grow_map() is False)
+    # 7. В середине открытой карты расти не нужно: она и так большая
+    size_before = (len(session.world.world), len(session.world.world[0]))
+    session.world.player_row = (session.world.world.row0
+                                + len(session.world.world) // 2)
+    session.world.player_col = (session.world.world.col0
+                                + len(session.world.world[0]) // 2)
+    session.check("в середине карты рост не нужен",
+          session.world.grow_map() is False
+          and (len(session.world.world), len(session.world.world[0]))
+          == size_before)
 
-    # 8. Клавиша R собирает мир заново: карта снова та самая, что в начале
+    # 8. Север и запад — теперь такие же рабочие стороны мира: там тоже
+    # появляются острова, и обойти новую часть карты можно пешком
+    session.check("у северо-западного края появились свои острова",
+          bool([island for island in game.land_islands(session.world.world)
+                if min(spot[0] for spot in island) < 0
+                or min(spot[1] for spot in island) < 0]),
+          (session.world.world.row0, session.world.world.col0))
+    session.check("границы карты сдвинулись, а число островов выросло",
+          session.world.world.row0 < 0 and session.world.world.col0 < 0
+          and session.world.island_count
+          == len(game.land_islands(session.world.world)))
+
+    # 9. Клавиша R собирает мир заново: карта снова та самая, что в начале
     session.press(Qt.Key_R)
     session.check("R собирает карту заново, и рост начинается сначала",
           session.world.growth_count == 0
+          and (session.world.world.row0, session.world.world.col0) == (0, 0)
           and len(session.world.world)
           == game.INITIAL_CHUNK_ROWS * game.CHUNK_SIZE
           and len(session.world.world[0])
           == game.INITIAL_CHUNK_COLS * game.CHUNK_SIZE,
           (len(session.world.world), len(session.world.world[0])))
+    session.check("после R границы карты снова на месте",
+          session.world.world.row0 == 0 and session.world.world.col0 == 0
+          and session.world.world[game.START[0]][game.START[1]]
+          in game.WALKABLE)
     session.check("после R на карте снова те же острова и пещеры",
           session.world.island_count
           == len(game.land_islands(session.world.world))

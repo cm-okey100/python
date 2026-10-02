@@ -7,6 +7,7 @@ from PyQt5.QtGui import (QColor, QFont, QPainter, QPainterPath, QPen,
 
 from .config import *                # noqa: F401,F403
 from .texts import *                 # noqa: F401,F403
+from .world import *                 # noqa: F401,F403
 
 
 class PaintingMixin:
@@ -26,24 +27,28 @@ class PaintingMixin:
         Возвращает левый верхний угол видимой части карты в клетках.
 
         Если карта уже окна, она центрируется; если больше — камера
-        следует за человечком, не выходя за края карты.
+        следует за человечком, не выходя за края карты. Карта растёт
+        во все стороны, поэтому её края бывают и с отрицательными
+        координатами — камера это учитывает.
         """
         map_rows = len(self.world)
-        map_cols = max(len(row) for row in self.world)
+        map_cols = len(self.world[0])
+        row0 = getattr(self.world, "row0", 0)
+        col0 = getattr(self.world, "col0", 0)
 
         if map_cols <= VIEW_COLS:
-            origin_col = -(VIEW_COLS - map_cols) // 2
+            origin_col = col0 - (VIEW_COLS - map_cols) // 2
         else:
             origin_col = min(self.player_col - VIEW_COLS // 2,
-                             map_cols - VIEW_COLS)
-            origin_col = max(0, origin_col)
+                             col0 + map_cols - VIEW_COLS)
+            origin_col = max(col0, origin_col)
 
         if map_rows <= VIEW_ROWS:
-            origin_row = -(VIEW_ROWS - map_rows) // 2
+            origin_row = row0 - (VIEW_ROWS - map_rows) // 2
         else:
             origin_row = min(self.player_row - VIEW_ROWS // 2,
-                             map_rows - VIEW_ROWS)
-            origin_row = max(0, origin_row)
+                             row0 + map_rows - VIEW_ROWS)
+            origin_row = max(row0, origin_row)
 
         return origin_col, origin_row
 
@@ -59,8 +64,7 @@ class PaintingMixin:
                 map_row = origin_row + screen_row
                 map_col = origin_col + screen_col
 
-                if (0 <= map_row < len(self.world)
-                        and 0 <= map_col < len(self.world[map_row])):
+                if map_inside(self.world, map_row, map_col):
                     tile = self.world[map_row][map_col]
                 else:
                     tile = WATER
@@ -892,15 +896,15 @@ class PaintingMixin:
 
         # Подсказка про плот: он же лодка, поэтому на нём и рыбачат,
         # и перебираются на другие острова. Заодно напоминание, что карта
-        # растёт: у южного и восточного края появляются новые острова
+        # растёт: с любого её края появляются новые острова и пещеры
         painter.setPen(QPen(COLOR_HINT))
         if self.in_cave:
             painter.drawText(QPoint(14, top_y + 192), self.cave_key_hint())
         else:
             painter.drawText(QPoint(14, top_y + 192),
                              f"Space / F — рубить, B — плот или костёр, "
-                             f"C — котелок, G — рыбачить.    К югу и востоку "
-                             f"карта растёт: там новые острова и пещеры.    "
-                             f"R — заново, Q — выход")
+                             f"C — котелок, G — рыбачить.    Карта растёт "
+                             f"во все стороны: у любого её края новые "
+                             f"острова и пещеры.    R — заново, Q — выход")
 
         painter.restore()

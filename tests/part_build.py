@@ -256,18 +256,24 @@ def run(session):
           session.world.game_over is False)
     session.check("победы нет", session.world.won is False)
 
-    # Северный край карты не растёт — там открытое море
+    # Северный край карты тоже растёт: карта растёт во все стороны
     north = (0, edge[1])
     session.world.world[edge[0]][edge[1]] = game.WATER
     session.world.world[north[0]][north[1]] = game.RAFT
     session.world.player_row, session.world.player_col = north
     session.world.raft_spot = north
-    session.check("плот за северный край карты не выходит",
-          session.world.try_move(-1, 0) is False)
-    session.check("человечек остался на плоту у северного края",
-          (session.world.player_row, session.world.player_col) == north
-          and session.world.on_raft is True)
-    session.check("плот на месте", session.world.world[north[0]][north[1]] == game.RAFT)
+    before_rows = len(session.world.world)
+    session.check("плот у северного края плывёт дальше: карта растёт на север",
+          session.world.try_move(-1, 0) is True)
+    session.check("карта выросла на север, а координаты не сдвинулись",
+          len(session.world.world) > before_rows
+          and session.world.player_row == north[0] - 1
+          and session.world.world[game.START[0]][game.START[1]] in game.WALKABLE,
+          (len(session.world.world), before_rows, session.world.player_row))
+    session.check("человечек остался на плоту у нового края карты",
+          session.world.on_raft is True
+          and session.world.world[session.world.player_row][session.world.player_col]
+          == game.RAFT)
 
     print("14. Сигнальный костёр в лагере")
     session.world.reset_game()
