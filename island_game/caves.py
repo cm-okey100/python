@@ -52,6 +52,7 @@ class CaveMixin:
             "world": self.world,
             "items": self.items,
             "trees": self.trees,
+            "rocks": self.rocks,
             "pirates": self.pirates,
             "row": row,
             "col": col,
@@ -61,6 +62,7 @@ class CaveMixin:
         self.world = cave["world"]
         self.items = cave["items"]
         self.trees = {}             # в гроте деревьев нет
+        self.rocks = {}             # и скал тоже — камни берут на острове
         self.pirates = []           # и пираты в пещеру не ходят
         self.on_raft = False        # плот остаётся у берега
 
@@ -91,6 +93,7 @@ class CaveMixin:
         self.world = state["world"]
         self.items = state["items"]
         self.trees = state["trees"]
+        self.rocks = state["rocks"]
         self.pirates = state["pirates"]
         self.player_row, self.player_col = state["row"], state["col"]
 

@@ -4,7 +4,7 @@
 «5 бананов». Здесь же собирается текст рецепта («1 рыба + 2 банана»).
 """
 
-from .config import BANANA, FISH, LOG
+from .config import BANANA, FISH, LOG, STONE
 
 def banana_word(count):
     """Возвращает слово «банан» в правильной форме: 1 банан, 2 банана, 5 бананов."""
@@ -33,6 +33,15 @@ def fish_word(count):
     return "рыб"
 
 
+def stone_word(count):
+    """Возвращает слово «камень» в правильной форме: 1 камень, 2 камня, 5 камней."""
+    if count % 10 == 1 and count % 100 != 11:
+        return "камень"
+    if count % 10 in (2, 3, 4) and count % 100 not in (12, 13, 14):
+        return "камня"
+    return "камней"
+
+
 def item_count_text(item, count):
     """
     Название предмета с числом в правильной форме: «2 банана», «1 рыба».
@@ -46,6 +55,8 @@ def item_count_text(item, count):
         return f"{count} {fish_word(count)}"
     if item == LOG:
         return f"{count} {log_word(count)}"
+    if item == STONE:
+        return f"{count} {stone_word(count)}"
     return f"{item} × {count}"
 
 

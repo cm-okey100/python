@@ -116,6 +116,9 @@ class InventoryMixin:
         if self.inventory.get(LOG, 0) > 0:
             items.append(LOG)
 
+        if self.inventory.get(STONE, 0) > 0:
+            items.append(STONE)
+
         return items
 
     def selected_item(self):
@@ -148,13 +151,21 @@ class InventoryMixin:
 
         if item == LOG:
             return (f"материал: плот — {RAFT_LOGS}, сигнальный костёр — "
-                    f"{SIGNAL_FIRE_LOGS}, огонь — {COOK_LOGS}")
+                    f"{SIGNAL_FIRE_LOGS}, огонь — {COOK_LOGS}, "
+                    f"палки — мастерская (K)")
+
+        if item == STONE:
+            return "материал: из камня мастерят копьё и топор (K)"
 
         if item in WEAPON_DAMAGE:
             if item == self.weapon_name():
-                return f"оружие в руках: урон {WEAPON_DAMAGE[item]}"
-            return (f"оружие: урон {WEAPON_DAMAGE[item]}, в бою человечек "
-                    f"берёт сильнее")
+                hint = f"оружие в руках: урон {WEAPON_DAMAGE[item]}"
+            else:
+                hint = (f"оружие: урон {WEAPON_DAMAGE[item]}, в бою человечек "
+                        f"берёт сильнее")
+            if item == STICK:
+                hint += ", а в мастерской (K) — на копьё и топор"
+            return hint
 
         return ""
 
@@ -189,6 +200,7 @@ class InventoryMixin:
         self.inventory_open = not self.inventory_open
 
         if self.inventory_open:
+            self.craft_open = False     # сумку и мастерскую не открывают разом
             if self.inv_cursor >= len(self.inventory_order()):
                 self.inv_cursor = 0
             self.set_message("Сумка открыта: ← → — выбрать, E — использовать, "
@@ -255,7 +267,13 @@ class InventoryMixin:
         if item == LOG:
             self.set_message(f"Брёвна идут на плот ({RAFT_LOGS} у моря), "
                              f"сигнальный костёр ({SIGNAL_FIRE_LOGS} "
-                             f"в лагере) и огонь под котелок (C).")
+                             f"в лагере), огонь под котелок (C) и палки "
+                             f"в мастерской (K).")
+            return False
+
+        if item == STONE:
+            self.set_message("Камни идут в мастерскую (K): из них делают "
+                             "копьё и топор.")
             return False
 
         if item in WEAPON_DAMAGE:

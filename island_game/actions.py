@@ -63,8 +63,9 @@ class ActionMixin:
         col = self.player_col + dcol
         pirate = self.pirate_at(row, col)
         tree_strength = self.trees.get((row, col))
+        rock_strength = self.rocks.get((row, col))
 
-        if pirate is None and tree_strength is None:
+        if pirate is None and tree_strength is None and rock_strength is None:
             self.set_message("Здесь никого нет — удар пришёлся по воздуху.")
             return False
 
@@ -78,7 +79,10 @@ class ActionMixin:
         if pirate is not None:
             return self.hit_pirate(pirate, row, col)
 
-        return self.chop_tree(row, col, tree_strength)
+        if tree_strength is not None:
+            return self.chop_tree(row, col, tree_strength)
+
+        return self.chop_rock(row, col, rock_strength)
 
     def hit_pirate(self, pirate, row, col):
         """
@@ -138,6 +142,37 @@ class ActionMixin:
 
         self.set_message(f"Дерево срублено! Получено {LOGS_PER_TREE} "
                          f"{log_word(LOGS_PER_TREE)}. В инвентаре: "
+                         f"{self.inventory_text()}")
+        self.update()
+        return True
+
+    def chop_rock(self, row, col, strength):
+        """
+        Разбивает скалу: отнимает у неё прочность, а расколотая скала
+        даёт камни, из которых в мастерской (K) мастерят оружие.
+
+        Скала лежит на месте, пока у неё есть прочность; когда она
+        треснула — клетка становится травой, и по ней можно ходить.
+        """
+        damage = self.attack_damage()
+        left = strength - damage
+
+        if left > 0:
+            self.rocks[(row, col)] = left
+            self.set_message(f"Удар ({self.weapon_name()}): −{damage} прочности. "
+                             f"Скала ещё стоит: осталось {left}.")
+            self.update()
+            return True
+
+        # Скала расколота: клетка становится травой, а человечек
+        # забирает камни в инвентарь
+        self.rocks.pop((row, col), None)
+        self.world[row][col] = GRASS
+        self.inventory[STONE] = self.inventory.get(STONE, 0) + STONES_PER_ROCK
+        self.stone_collected += STONES_PER_ROCK
+
+        self.set_message(f"Скала расколота! Получено {STONES_PER_ROCK} "
+                         f"{stone_word(STONES_PER_ROCK)}. В инвентаре: "
                          f"{self.inventory_text()}")
         self.update()
         return True
@@ -619,6 +654,7 @@ class ActionMixin:
 
         self.cooking = None     # игру человечек заканчивает без котелка
         self.inventory_open = False     # сумку на экране финала закрываем
+        self.craft_open = False         # и мастерскую тоже
 
         self.move_dx = 0
         self.move_dy = 0

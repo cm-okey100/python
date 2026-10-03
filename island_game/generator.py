@@ -151,7 +151,8 @@ def cave_key(seed, chunk_row, chunk_col):
 
 def empty_plan():
     """Пустой план чанка: в нём только море, ни острова, ни находок."""
-    return {"island": [], "trees": [], "bananas": [], "fish": [], "pirates": []}
+    return {"island": [], "trees": [], "rocks": [], "bananas": [],
+            "fish": [], "pirates": []}
 
 
 # ---------------------------------------------------------------------------
@@ -338,12 +339,14 @@ def generate_chunk(world, chunk_row, chunk_col, seed=WORLD_SEED):
 
         island  — клетки острова;
         trees   — где растут пальмы;
+        rocks   — где лежат скалы (из них берут камни на крафт);
         bananas — где лежат бананы (под пальмами);
         fish    — где на берегу валяется рыба;
         pirates — где стоит пират.
 
     План складывается в world.plans: по нему build_items() кладёт
-    предметы, build_trees() берёт деревья, а build_pirates() — пиратов.
+    предметы, build_trees() берёт деревья, build_rocks() — скалы,
+    а build_pirates() — пиратов.
     """
     top = chunk_row * CHUNK_SIZE
     left = chunk_col * CHUNK_SIZE
@@ -373,9 +376,15 @@ def generate_chunk(world, chunk_row, chunk_col, seed=WORLD_SEED):
 
     bananas = banana_spots(world, trees, blocked)
 
+    # Скалы уже стоят на карте: генератор отмечает их в плане, чтобы
+    # человечек мог их разбить и взять камни на крафт (build_rocks)
+    rocks = sorted((row, col) for row, col in cells
+                   if world[row][col] == ROCK)
+
     plan.update({
         "island": cells,
         "trees": trees,
+        "rocks": rocks,
         "bananas": bananas,
         "fish": fish,
         "pirates": pirate_spots(world, cells, rnd, blocked | set(bananas)),

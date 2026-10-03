@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """
 Карта мира и поиск пути: сборка домашнего архипелага и сгенерированных
-островов, предметы, пираты и деревья, стартовая позиция человечка, обход
-карты и шаги пиратов по кратчайшему пути (поиск в ширину). Здесь же
+островов, предметы, пираты, деревья и скалы, стартовая позиция человечка,
+обход карты и шаги пиратов по кратчайшему пути (поиск в ширину). Здесь же
 лежит рост карты (grow_world: чем дальше заходит человечек, тем больше
 мир) и самопроверка карты для --check.
 
@@ -14,8 +14,8 @@
     пальмы, бананы, рыба, пираты и пещеры с кладом.
 
 Что генератор придумал для каждого чанка, лежит в world.plans — по этим
-планам build_items(), build_trees(), build_pirates() и build_caves()
-и раскладывают находки.
+планам build_items(), build_trees(), build_rocks(), build_pirates()
+и build_caves() и раскладывают находки.
 """
 
 import random
@@ -392,6 +392,30 @@ def build_trees(world, plans=None):
         if tile == TREE:
             trees[(row, col)] = TREE_STRENGTH
     return trees
+
+
+def build_rocks(world, plans=None):
+    """
+    Собирает скалы с карты: {(строка, столбец): прочность скалы}.
+
+    Скала — это камень, который человечек разбивает ударом, как дерево.
+    Домашние скалы берутся прямо с карты, а скалы сгенерированных островов
+    записаны в плане чанка (см. island_game/generator.py). Из расколотых
+    скал человечек достаёт камни и мастерит из них копьё и топор
+    (мастерская — клавиша K). Если plans передан, берутся только скалы
+    этих чанков: так новые скалы появляются на карте, когда она растёт.
+    """
+    rocks = {}
+    if plans is not None:
+        for plan in world_plans(world, plans):
+            for spot in plan.get("rocks", []):
+                rocks[tuple(spot)] = ROCK_STRENGTH
+        return rocks
+
+    for row, col, tile in map_cells(world):
+        if tile == ROCK:
+            rocks[(row, col)] = ROCK_STRENGTH
+    return rocks
 
 
 def find_start(world):
@@ -987,6 +1011,7 @@ def self_check():
     fish = [spot for spot, item in items.items() if item == FISH]
     weapons = {spot: item for spot, item in items.items() if item in WEAPON_DAMAGE}
     trees = build_trees(world)
+    rocks = build_rocks(world)
 
     print("Проверка карты игрового мира")
     print(f"Размер карты: {len(world)} x {len(world[0])} клеток "
@@ -1019,9 +1044,18 @@ def self_check():
           f"(здоровье: {PIRATE_HEALTH}, урон: {PIRATE_DAMAGE})")
     print(f"Деревьев на карте: {len(trees)} (прочность {TREE_STRENGTH}, "
           f"по {LOGS_PER_TREE} бревна с каждого)")
+    print(f"Скал на карте: {len(rocks)} (прочность {ROCK_STRENGTH}, "
+          f"по {STONES_PER_ROCK} камня с каждой) — из камней и брёвен "
+          f"человечек мастерит оружие")
     print(f"Для сигнального костра нужно {SIGNAL_FIRE_LOGS} брёвен, "
           f"для плота — {RAFT_LOGS}, "
           f"а на архипелаге можно заготовить {len(trees) * LOGS_PER_TREE}")
+
+    crafts = "; ".join(f"{recipe['item']} × {recipe['count']} "
+                       f"({ingredients_text(recipe['ingredients'])}, "
+                       f"урон {WEAPON_DAMAGE.get(recipe['item'], 0)})"
+                       for recipe in CRAFT_RECIPES)
+    print(f"Мастерская (клавиша K): {crafts}")
 
     recipes = "; ".join(f"{recipe['dish']} "
                         f"({ingredients_text(recipe['ingredients'])}, "

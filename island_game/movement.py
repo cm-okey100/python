@@ -119,6 +119,22 @@ class MovementMixin:
                 self.toggle_inventory()
             return
 
+        # K — мастерская (крафт): из брёвен, палок и камней человечек
+        # мастерит оружие. Автоповтор пропускаем: одно нажатие — окно.
+        if key == Qt.Key_K:
+            if not event.isAutoRepeat():
+                self.toggle_craft()
+            return
+
+        # Пока мастерская открыта, клавиши работают по ней, а не по карте
+        if self.craft_open:
+            if key in (Qt.Key_E, Qt.Key_Return, Qt.Key_Enter):
+                if not event.isAutoRepeat():
+                    self.craft_selected()
+                return
+            self.craft_key(key)
+            return
+
         # Пока сумка открыта, клавиши работают по ней, а не по карте
         if self.inventory_open:
             if key in (Qt.Key_E, Qt.Key_Return, Qt.Key_Enter):

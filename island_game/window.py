@@ -8,6 +8,7 @@
 
     InventoryMixin (island_game/inventory.py) — сумка и тексты панели
     HotbarMixin    (island_game/hotbar.py)    — панель быстрого доступа
+    CraftMixin     (island_game/craft.py)     — мастерская: крафт оружия (K)
     ActionMixin    (island_game/actions.py)   — бой, рубка, плот, костёр, еда
     CaveMixin      (island_game/caves.py)     — пещеры как отдельные локации
     GrowthMixin    (island_game/growth.py)    — рост карты: новые острова
@@ -29,6 +30,7 @@ from .config import *                # noqa: F401,F403
 from .world import *                 # noqa: F401,F403
 from .inventory import InventoryMixin
 from .hotbar import HotbarMixin
+from .craft import CraftMixin
 from .actions import ActionMixin
 from .caves import CaveMixin
 from .growth import GrowthMixin
@@ -39,6 +41,7 @@ from .painting import PaintingMixin
 class GameWorld(
         InventoryMixin,
         HotbarMixin,
+        CraftMixin,
         ActionMixin,
         CaveMixin,
         GrowthMixin,
@@ -116,6 +119,7 @@ class GameWorld(
         self.items = build_items(self.world)
         self.pirates = build_pirates(self.world)
         self.trees = build_trees(self.world)
+        self.rocks = build_rocks(self.world)
         self.inventory = {}
 
         # Пещеры — отдельные локации: в каждую ведёт вход-грот на карте,
@@ -135,12 +139,17 @@ class GameWorld(
         self.inventory_open = False   # открыта ли большая сумка
         self.inv_cursor = 0           # выбранный слот: общий у сумки и панели
 
+        self.craft_open = False       # открыта ли мастерская (клавиша K)
+        self.craft_index = 0          # выбранный рецепт в мастерской
+
         self.health = PLAYER_MAX_HEALTH
         self.defeated = 0
         self.wood_collected = 0
+        self.stone_collected = 0    # сколько камней выбито из скал
         self.cooked = 0             # сколько блюд приготовлено на костре
         self.meals = 0              # сколько раз человечек поел
         self.fish_caught = 0        # сколько рыбы поймано с плота
+        self.crafted = 0            # сколько оружия смастерено в мастерской
         self.cooking = None         # блюдо, которое варится в котелке
         self.game_over = False
         self.won = False

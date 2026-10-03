@@ -110,6 +110,10 @@ class PaintingMixin:
         if self.inventory_open:
             self.draw_inventory(painter)
 
+        # Мастерская поверх карты, если она открыта (клавиша K)
+        if self.craft_open:
+            self.draw_craft(painter)
+
         # Нижняя панель состояния
         self.draw_panel(painter, VIEW_ROWS * TILE_SIZE)
 
@@ -666,6 +670,8 @@ class PaintingMixin:
             self.draw_fish(painter, cx, cy, size)
         elif item == LOG:
             self.draw_log(painter, cx, cy, size)
+        elif item == STONE:
+            self.draw_stone(painter, cx, cy, size)
         elif item in WEAPON_DAMAGE:
             self.draw_weapon(painter, cx, cy, size, item)
         elif item in DISH_HEAL:
@@ -690,6 +696,30 @@ class PaintingMixin:
         painter.setBrush(QColor(196, 160, 108))
         painter.drawEllipse(QRectF(cx + half - size * 0.2, cy - size * 0.22,
                                    size * 0.2, size * 0.44))
+
+        painter.restore()
+
+    def draw_stone(self, painter, cx, cy, size):
+        """
+        Рисует камень — серый многоугольник с тёмной обводкой.
+
+        (cx, cy) — центр камня, size — его размер в пикселях.
+        Камни берут из расколотых скал и в мастерской (K) мастерят оружие.
+        """
+        painter.save()
+
+        half = size / 2.0
+        stone = QPolygonF([
+            QPointF(cx - half * 0.9, cy + half * 0.5),
+            QPointF(cx - half * 0.5, cy - half * 0.7),
+            QPointF(cx + half * 0.4, cy - half * 0.9),
+            QPointF(cx + half * 0.9, cy + half * 0.2),
+            QPointF(cx + half * 0.2, cy + half * 0.8),
+        ])
+
+        painter.setBrush(STONE_COLOR)
+        painter.setPen(QPen(STONE_BORDER, max(1.0, size / 12.0)))
+        painter.drawPolygon(stone)
 
         painter.restore()
 
@@ -815,6 +845,73 @@ class PaintingMixin:
 
         painter.restore()
 
+    def draw_craft(self, painter):
+        """
+        Рисует мастерскую поверх карты (клавиша K).
+
+        В списке видно каждый рецепт: что получится, из чего и какой у него
+        урон. Доступные рецепты подсвечены зелёным, недоступные — красным,
+        а выбранную строку можно смастерить (E или Enter). Карта за окном
+        темнеет, но игра не останавливается.
+        """
+        painter.save()
+
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QColor(10, 12, 18, 215))
+        painter.drawRect(0, 0, self.width(), VIEW_ROWS * TILE_SIZE)
+
+        painter.setPen(QPen(COLOR_TITLE))
+        painter.setFont(QFont("DejaVu Sans", 13, QFont.Bold))
+        painter.drawText(QPoint(30, 44),
+                         f"МАСТЕРСКАЯ — рецептов {len(CRAFT_RECIPES)}, "
+                         f"смастерено {self.crafted}")
+
+        painter.setPen(QPen(COLOR_HINT))
+        painter.setFont(QFont("DejaVu Sans", 9))
+        painter.drawText(QPoint(30, 64),
+                         "↑ ↓ — выбрать рецепт, 1..9 — сразу нужный, "
+                         "E или Enter — смастерить, K — закрыть")
+
+        if not CRAFT_RECIPES:
+            painter.restore()
+            return
+
+        selected = self.craft_index % len(CRAFT_RECIPES)
+        for index, recipe in enumerate(CRAFT_RECIPES):
+            y = 100 + index * 30
+            ready = self.can_craft(recipe)
+
+            if index == selected:
+                painter.setPen(QPen(COLOR_SLOT, 1))
+                painter.setBrush(COLOR_SLOT_BG)
+                painter.drawRect(24, y - 20, self.width() - 48, 28)
+
+            self.draw_inventory_icon(painter, recipe["item"], 40, y - 7, 20)
+
+            painter.setPen(QPen(COLOR_CRAFT_OK if ready else COLOR_CRAFT_NO))
+            painter.setFont(QFont("DejaVu Sans", 12,
+                                  QFont.Bold if ready else QFont.Normal))
+            painter.drawText(QPoint(60, y), self.recipe_text(recipe))
+
+            painter.setFont(QFont("DejaVu Sans", 9))
+            if not ready:
+                painter.setPen(QPen(COLOR_CRAFT_NO))
+                painter.drawText(QPoint(430, y), "не хватает материалов")
+            else:
+                effect = self.recipe_effect_text(recipe)
+                painter.setPen(QPen(COLOR_CRAFT_OK))
+                painter.drawText(QPoint(430, y),
+                                 f"можно смастерить ({effect})" if effect
+                                 else "можно смастерить")
+
+        # Подсказка по выбранному рецепту
+        painter.setPen(QPen(COLOR_HINT))
+        painter.setFont(QFont("DejaVu Sans", 10))
+        painter.drawText(QPoint(30, 100 + len(CRAFT_RECIPES) * 30 + 12),
+                         self.craft_hint())
+
+        painter.restore()
+
     def draw_panel(self, painter, top_y):
         """
         Рисует нижнюю панель: здоровье, оружие, инвентарь и сообщение.
@@ -879,32 +976,37 @@ class PaintingMixin:
         painter.drawText(QPoint(14, top_y + 148),
                          f"Кухня: {self.kitchen_text()}")
 
+        # Мастерская: что можно смастерить из материалов (клавиша K)
+        painter.drawText(QPoint(14, top_y + 170),
+                         f"Мастерская: {self.craft_text()}")
+
         # Сообщение о событии или подсказка по управлению:
         # в пещере подсказки другие — там темно и выход ищут по лестнице
         if self.message:
             painter.setPen(QPen(COLOR_MESSAGE))
-            painter.drawText(QPoint(14, top_y + 170), self.message)
+            painter.drawText(QPoint(14, top_y + 192), self.message)
         elif self.in_cave:
             painter.setPen(QPen(COLOR_HINT))
-            painter.drawText(QPoint(14, top_y + 170), self.cave_hint())
+            painter.drawText(QPoint(14, top_y + 192), self.cave_hint())
         else:
             painter.setPen(QPen(COLOR_HINT))
-            painter.drawText(QPoint(14, top_y + 170),
+            painter.drawText(QPoint(14, top_y + 192),
                              f"1..9, колесо мыши или щелчок — слот панели, "
                              f"E — использовать предмет.    I — сумка.    "
-                             f"Шаг в тёмный грот — пещера с кладом.")
+                             f"K — мастерская: из брёвен, палок и камней "
+                             f"мастерят оружие.")
 
         # Подсказка про плот: он же лодка, поэтому на нём и рыбачат,
         # и перебираются на другие острова. Заодно напоминание, что карта
         # растёт: с любого её края появляются новые острова и пещеры
         painter.setPen(QPen(COLOR_HINT))
         if self.in_cave:
-            painter.drawText(QPoint(14, top_y + 192), self.cave_key_hint())
+            painter.drawText(QPoint(14, top_y + 214), self.cave_key_hint())
         else:
-            painter.drawText(QPoint(14, top_y + 192),
+            painter.drawText(QPoint(14, top_y + 214),
                              f"Space / F — рубить, B — плот или костёр, "
-                             f"C — котелок, G — рыбачить.    Карта растёт "
-                             f"во все стороны: у любого её края новые "
-                             f"острова и пещеры.    R — заново, Q — выход")
+                             f"C — котелок, K — мастерская, G — рыбачить.    "
+                             f"Карта растёт во все стороны: у любого её края "
+                             f"новые острова и пещеры.    R — заново, Q — выход")
 
         painter.restore()

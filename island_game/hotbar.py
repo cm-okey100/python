@@ -154,7 +154,7 @@ class HotbarMixin:
 
     def wheelEvent(self, event):
         """Колесо мыши листает слоты панели по кругу — как в Minecraft."""
-        if not self.game_over:
+        if not self.game_over and not self.craft_open:
             delta = event.angleDelta().y() or event.pixelDelta().y()
             self.scroll_hotbar(1 if delta < 0 else -1)
 
@@ -167,7 +167,7 @@ class HotbarMixin:
         Как в Minecraft, где колесо мыши и цифры берут предмет в руку,
         а применяют его правой кнопкой.
         """
-        if self.game_over:
+        if self.game_over or self.craft_open:
             event.accept()
             return
 

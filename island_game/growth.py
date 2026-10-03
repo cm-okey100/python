@@ -73,6 +73,7 @@ class GrowthMixin:
         """
         self.items.update(build_items(self.world, chunks))
         self.trees.update(build_trees(self.world, chunks))
+        self.rocks.update(build_rocks(self.world, chunks))
         self.pirates.extend(build_pirates(self.world, chunks))
         self.caves.extend(build_caves(self.world, chunks))
 
