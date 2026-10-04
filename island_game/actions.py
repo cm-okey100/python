@@ -321,12 +321,27 @@ class ActionMixin:
         self.update()
         return False
 
+    def fishing_luck(self):
+        """
+        Шанс улова с плота: удочка и сеть из мастерской его повышают.
+
+        Без снастей рыба клюёт как раньше (FISHING_LUCK), а со снастями
+        шанс растёт и не поднимается выше FISHING_LUCK_MAX.
+        """
+        luck = FISHING_LUCK
+        if self.inventory.get(FISHING_ROD, 0) > 0:
+            luck += FISHING_ROD_BONUS
+        if self.inventory.get(NET, 0) > 0:
+            luck += FISHING_NET_BONUS
+        return min(FISHING_LUCK_MAX, luck)
+
     def fish_from_raft(self):
         """
         Рыбалка по клавише G: с плота человечек забрасывает удочку в море.
 
         Рыбачить можно только с плота — с берега рыба пугается. Иногда
-        рыба срывается с крючка, тогда человечек остаётся без улова.
+        рыба срывается с крючка, тогда человечек остаётся без улова,
+        а удочка и сеть из мастерской делают клёв чаще.
         """
         if self.game_over:
             return False
@@ -337,7 +352,7 @@ class ActionMixin:
                              "взойдите на него и забросьте удочку (G).")
             return False
 
-        if random.random() < FISHING_LUCK:
+        if random.random() < self.fishing_luck():
             self.inventory[FISH] = self.inventory.get(FISH, 0) + 1
             self.fish_caught += 1
 
@@ -350,6 +365,17 @@ class ActionMixin:
         self.set_message("Рыба сорвалась с крючка — попробуйте ещё раз.")
         self.update()
         return False
+
+    def move_delay(self):
+        """
+        Задержка между шагами при ходьбе.
+
+        С веслом из мастерской человечек гребёт на плоту быстрее, поэтому
+        шаги идут чаще (см. RAFT_PADDLE_DELAY_MS).
+        """
+        if self.on_raft and self.inventory.get(PADDLE, 0) > 0:
+            return RAFT_PADDLE_DELAY_MS
+        return MOVE_DELAY_MS
 
     def build_signal_fire(self):
         """
@@ -544,6 +570,25 @@ class ActionMixin:
 
         self.set_message(f"Сырой банан — так себе еда (+{RAW_BANANA_HEAL} "
                          f"здоровья). У костра из бананов выйдет сытнее. "
+                         f"Здоровье: {self.health}/{PLAYER_MAX_HEALTH}.")
+        self.update()
+        return True
+
+    def use_medicine(self, item):
+        """
+        Применяет снадобье из мастерской: бинт, отвар или аптечку.
+
+        Снадобье тратится и возвращает здоровье — как готовое блюдо,
+        только крепче. Это то, что человечек мастерит не из оружия.
+        """
+        if self.game_over or self.inventory.get(item, 0) <= 0:
+            return False
+
+        heal = CRAFT_HEAL[item]
+        self.take_items({item: 1})
+        self.health = min(PLAYER_MAX_HEALTH, self.health + heal)
+
+        self.set_message(f"Применено: {item} (+{heal} здоровья). "
                          f"Здоровье: {self.health}/{PLAYER_MAX_HEALTH}.")
         self.update()
         return True

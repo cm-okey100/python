@@ -235,12 +235,24 @@ class PaintingMixin:
     # -----------------------------------------------------------------
     # Пещера: мрак, факел и клад
     # -----------------------------------------------------------------
+    def cave_light_radius(self):
+        """
+        Насколько светло вокруг человечка в гроте, в клетках.
+
+        Без факела это CAVE_LIGHT_RADIUS, а крафтовый факел из мастерской
+        светит дальше — на TORCH_LIGHT_BONUS клеток.
+        """
+        radius = CAVE_LIGHT_RADIUS
+        if self.inventory.get(TORCH, 0) > 0:
+            radius += TORCH_LIGHT_BONUS
+        return radius
+
     def draw_cave_darkness(self, painter):
         """
         Затягивает пещеру мраком, оставляя свет только вокруг человечка.
 
         Пещера — отдельная локация, и она тёмная: человечек видит ровно
-        то, что освещает его факел (CAVE_LIGHT_RADIUS клеток вокруг).
+        то, что освещает его факел (cave_light_radius() клеток вокруг).
         Мрак рисуется поверх всей карты, но под панелью и хотбаром,
         поэтому сумка и подсказки остаются читаемыми.
         """
@@ -249,7 +261,7 @@ class PaintingMixin:
         origin_col, origin_row = self.camera_origin()
         cx = (self.player_col - origin_col) * TILE_SIZE + TILE_SIZE // 2
         cy = (self.player_row - origin_row) * TILE_SIZE + TILE_SIZE // 2
-        radius = CAVE_LIGHT_RADIUS * TILE_SIZE
+        radius = self.cave_light_radius() * TILE_SIZE
 
         light = QRadialGradient(QPointF(cx, cy), radius)
         light.setColorAt(0.0, QColor(0, 0, 0, 0))
@@ -600,7 +612,8 @@ class PaintingMixin:
 
     def draw_weapon(self, painter, cx, cy, size, weapon):
         """
-        Рисует лежащее на земле оружие: палку, копьё, топор или саблю.
+        Рисует оружие: палку, копьё, топор или саблю, а также оружие,
+        которое человечек мастерит в мастерской (кнопка K).
 
         (cx, cy) — центр оружия, size — его длина в пикселях.
         """
@@ -610,6 +623,11 @@ class PaintingMixin:
         handle = QPointF(cx - half, cy + half * 0.8)     # рукоятка
         point = QPointF(cx + half, cy - half * 0.8)      # остриё
         thick = max(3.0, size / 7.0)                     # толщина линий
+
+        def between(t):
+            """Точка на древке: t=0 у рукоятки, t=1 у острия."""
+            return QPointF(handle.x() + (point.x() - handle.x()) * t,
+                           handle.y() + (point.y() - handle.y()) * t)
 
         if weapon == STICK:
             # Палка — просто деревянная палочка
@@ -655,6 +673,334 @@ class PaintingMixin:
             painter.setPen(QPen(WOOD_COLOR, thick, Qt.SolidLine, Qt.RoundCap))
             painter.drawLine(handle, QPointF(handle.x() + 4, handle.y() - 4))
 
+        elif weapon == KNIFE:
+            # Каменный нож — короткая рукоятка и каменный клинок
+            grip = between(0.45)
+            painter.setPen(QPen(WOOD_COLOR, thick, Qt.SolidLine, Qt.RoundCap))
+            painter.drawLine(handle, grip)
+
+            blade = QPolygonF([
+                grip,
+                point,
+                QPointF(point.x() - half * 0.1, point.y() + half * 0.5),
+            ])
+            painter.setBrush(STONE_COLOR)
+            painter.setPen(QPen(STONE_BORDER, max(1.0, size / 14.0)))
+            painter.drawPolygon(blade)
+
+        elif weapon == CLUB:
+            # Дубина — толстая деревяшка с утолщением на конце
+            painter.setPen(QPen(WOOD_COLOR, thick * 1.4, Qt.SolidLine,
+                                Qt.RoundCap))
+            painter.drawLine(handle, between(0.7))
+
+            painter.setBrush(WOOD_COLOR)
+            painter.setPen(QPen(QColor(96, 62, 24), max(1.0, size / 14.0)))
+            painter.drawEllipse(QRectF(point.x() - half * 0.45,
+                                       point.y() - half * 0.45,
+                                       half * 0.9, half * 0.9))
+
+        elif weapon == MACHETE:
+            # Тесак — тяжёлый стальной клинок на короткой рукояти
+            grip = between(0.35)
+            painter.setPen(QPen(WOOD_COLOR, thick, Qt.SolidLine, Qt.RoundCap))
+            painter.drawLine(handle, grip)
+
+            blade = QPolygonF([
+                grip,
+                point,
+                QPointF(point.x() - half * 0.2, point.y() + half * 0.7),
+            ])
+            painter.setBrush(STEEL_COLOR)
+            painter.setPen(QPen(QColor(150, 156, 168), max(1.0, size / 14.0)))
+            painter.drawPolygon(blade)
+
+        elif weapon == BOAR_SPEAR:
+            # Рогатина — длинное древко, широкая поперечина и наконечник
+            painter.setPen(QPen(WOOD_COLOR, thick, Qt.SolidLine, Qt.RoundCap))
+            painter.drawLine(handle, between(0.75))
+
+            cross = between(0.8)
+            painter.setPen(QPen(STEEL_COLOR, thick * 0.6, Qt.SolidLine,
+                                Qt.RoundCap))
+            painter.drawLine(QPointF(cross.x() - half * 0.22,
+                                     cross.y() + half * 0.22),
+                             QPointF(cross.x() + half * 0.22,
+                                     cross.y() - half * 0.22))
+
+            head = QPolygonF([
+                between(0.72),
+                point,
+                QPointF(point.x() - half * 0.15, point.y() + half * 0.5),
+            ])
+            painter.setBrush(STEEL_COLOR)
+            painter.setPen(QPen(QColor(150, 156, 168), max(1.0, size / 14.0)))
+            painter.drawPolygon(head)
+
+        elif weapon == HARPOON:
+            # Гарпун — древко с острым наконечником и зазубриной
+            painter.setPen(QPen(WOOD_COLOR, thick, Qt.SolidLine, Qt.RoundCap))
+            painter.drawLine(handle, between(0.7))
+
+            head = QPolygonF([
+                between(0.65),
+                point,
+                QPointF(point.x() - half * 0.1, point.y() + half * 0.45),
+            ])
+            painter.setBrush(STEEL_COLOR)
+            painter.setPen(QPen(QColor(150, 156, 168), max(1.0, size / 14.0)))
+            painter.drawPolygon(head)
+
+            tooth = between(0.62)
+            painter.setPen(QPen(STEEL_COLOR, thick * 0.6, Qt.SolidLine,
+                                Qt.RoundCap))
+            painter.drawLine(tooth, QPointF(tooth.x() + half * 0.35,
+                                            tooth.y() - half * 0.05))
+
+        elif weapon == TRIDENT:
+            # Острога — трезубец: древко и три стальных зуба
+            painter.setPen(QPen(WOOD_COLOR, thick, Qt.SolidLine, Qt.RoundCap))
+            painter.drawLine(handle, between(0.7))
+
+            root = between(0.7)
+            painter.setPen(QPen(STEEL_COLOR, thick * 0.6, Qt.SolidLine,
+                                Qt.RoundCap))
+            painter.drawLine(root, point)
+            painter.drawLine(root, QPointF(point.x() - half * 0.35,
+                                           point.y() - half * 0.15))
+            painter.drawLine(root, QPointF(point.x() - half * 0.1,
+                                           point.y() + half * 0.45))
+
+        elif weapon == HAMMER:
+            # Каменный молот — древко и каменная колотушка на конце
+            painter.setPen(QPen(WOOD_COLOR, thick, Qt.SolidLine, Qt.RoundCap))
+            painter.drawLine(handle, between(0.7))
+
+            painter.setBrush(STONE_COLOR)
+            painter.setPen(QPen(STONE_BORDER, max(1.0, size / 14.0)))
+            painter.drawRect(QRectF(point.x() - half * 0.5,
+                                    point.y() - half * 0.5,
+                                    half, half))
+
+        elif weapon == FLAIL:
+            # Кистень — рукоять, цепь и каменный шар на конце
+            grip = between(0.45)
+            painter.setPen(QPen(WOOD_COLOR, thick, Qt.SolidLine, Qt.RoundCap))
+            painter.drawLine(handle, grip)
+
+            painter.setPen(QPen(STEEL_COLOR, max(1.0, size / 16.0),
+                                Qt.SolidLine, Qt.RoundCap))
+            painter.drawLine(grip, QPointF(point.x() - half * 0.15,
+                                           point.y() + half * 0.1))
+
+            painter.setBrush(STONE_COLOR)
+            painter.setPen(QPen(STONE_BORDER, max(1.0, size / 16.0)))
+            painter.drawEllipse(QRectF(point.x() - half * 0.35,
+                                       point.y() - half * 0.35,
+                                       half * 0.7, half * 0.7))
+
+        elif weapon == MAUL:
+            # Двуручный молот — толстое древко и большой каменный боёк
+            painter.setPen(QPen(WOOD_COLOR, thick * 1.2, Qt.SolidLine,
+                                Qt.RoundCap))
+            painter.drawLine(handle, between(0.66))
+
+            painter.setBrush(STONE_COLOR)
+            painter.setPen(QPen(STONE_BORDER, max(1.0, size / 14.0)))
+            painter.drawRect(QRectF(point.x() - half * 0.6,
+                                    point.y() - half * 0.55,
+                                    half * 1.2, half * 1.1))
+
+        elif weapon == BROAD_AXE:
+            # Секира — древко и широкое стальное лезвие на конце
+            painter.setPen(QPen(WOOD_COLOR, thick, Qt.SolidLine, Qt.RoundCap))
+            painter.drawLine(handle, point)
+
+            blade = QPolygonF([
+                point,
+                QPointF(point.x() + half * 0.7, point.y() + half * 0.5),
+                QPointF(point.x() - half * 0.5, point.y() + half * 1.0),
+            ])
+            painter.setBrush(STEEL_COLOR)
+            painter.setPen(QPen(QColor(150, 156, 168), max(1.0, size / 14.0)))
+            painter.drawPolygon(blade)
+
+        elif weapon == DAGGER:
+            # Кинжал — короткий стальной клинок с перекладиной
+            grip = between(0.35)
+            painter.setPen(QPen(WOOD_COLOR, thick, Qt.SolidLine, Qt.RoundCap))
+            painter.drawLine(handle, grip)
+
+            blade = QPolygonF([
+                grip,
+                point,
+                QPointF(point.x() - half * 0.15, point.y() + half * 0.5),
+            ])
+            painter.setBrush(STEEL_COLOR)
+            painter.setPen(QPen(QColor(150, 156, 168), max(1.0, size / 14.0)))
+            painter.drawPolygon(blade)
+
+            painter.setPen(QPen(STEEL_COLOR, thick * 0.6, Qt.SolidLine,
+                                Qt.RoundCap))
+            painter.drawLine(QPointF(grip.x() - half * 0.18,
+                                     grip.y() + half * 0.18),
+                             QPointF(grip.x() + half * 0.18,
+                                     grip.y() - half * 0.18))
+
+        elif weapon == SPIKED_MACE:
+            # Булава — деревянная рукоять и шипастый каменный шар
+            painter.setPen(QPen(WOOD_COLOR, thick * 1.2, Qt.SolidLine,
+                                Qt.RoundCap))
+            painter.drawLine(handle, between(0.65))
+
+            painter.setBrush(STONE_COLOR)
+            painter.setPen(QPen(STONE_BORDER, max(1.0, size / 16.0)))
+            painter.drawEllipse(QRectF(point.x() - half * 0.3,
+                                       point.y() - half * 0.3,
+                                       half * 0.6, half * 0.6))
+
+            painter.setPen(QPen(STONE_BORDER, max(1.0, size / 20.0),
+                                Qt.SolidLine, Qt.RoundCap))
+            painter.drawLine(QPointF(point.x(), point.y() - half * 0.3),
+                             QPointF(point.x(), point.y() - half * 0.55))
+            painter.drawLine(QPointF(point.x(), point.y() + half * 0.3),
+                             QPointF(point.x(), point.y() + half * 0.55))
+            painter.drawLine(QPointF(point.x() - half * 0.3, point.y()),
+                             QPointF(point.x() - half * 0.55, point.y()))
+            painter.drawLine(QPointF(point.x() + half * 0.3, point.y()),
+                             QPointF(point.x() + half * 0.55, point.y()))
+
+        elif weapon == MACE:
+            # Палица — толстая деревянная рукоять и каменный набалдашник
+            painter.setPen(QPen(WOOD_COLOR, thick * 1.5, Qt.SolidLine,
+                                Qt.RoundCap))
+            painter.drawLine(handle, between(0.72))
+
+            painter.setBrush(STONE_COLOR)
+            painter.setPen(QPen(STONE_BORDER, max(1.0, size / 14.0)))
+            painter.drawEllipse(QRectF(point.x() - half * 0.35,
+                                       point.y() - half * 0.35,
+                                       half * 0.7, half * 0.7))
+
+        elif weapon == WAR_PICK:
+            # Клевец — древко и узкий каменный клюв
+            painter.setPen(QPen(WOOD_COLOR, thick, Qt.SolidLine, Qt.RoundCap))
+            painter.drawLine(handle, point)
+
+            pick = QPolygonF([
+                point,
+                QPointF(point.x() - half * 0.55, point.y() + half * 0.25),
+                QPointF(point.x() - half * 0.1, point.y() + half * 0.2),
+            ])
+            painter.setBrush(STONE_COLOR)
+            painter.setPen(QPen(STONE_BORDER, max(1.0, size / 16.0)))
+            painter.drawPolygon(pick)
+
+        elif weapon == BEAKED_HAMMER:
+            # Чекан — древко, каменный молоток и загнутый клюв
+            painter.setPen(QPen(WOOD_COLOR, thick, Qt.SolidLine, Qt.RoundCap))
+            painter.drawLine(handle, point)
+
+            painter.setBrush(STONE_COLOR)
+            painter.setPen(QPen(STONE_BORDER, max(1.0, size / 16.0)))
+            painter.drawRect(QRectF(point.x() - half * 0.45,
+                                    point.y() - half * 0.35,
+                                    half * 0.55, half * 0.55))
+
+            beak = QPolygonF([
+                QPointF(point.x() - half * 0.1, point.y()),
+                QPointF(point.x() + half * 0.5, point.y() - half * 0.4),
+                QPointF(point.x() - half * 0.05, point.y() + half * 0.25),
+            ])
+            painter.drawPolygon(beak)
+
+        elif weapon == GLAIVE:
+            # Глефа — длинное древко и изогнутое стальное лезвие
+            painter.setPen(QPen(WOOD_COLOR, thick, Qt.SolidLine, Qt.RoundCap))
+            painter.drawLine(handle, between(0.6))
+
+            blade = QPolygonF([
+                between(0.6),
+                point,
+                QPointF(point.x() - half * 0.55, point.y() + half * 0.75),
+            ])
+            painter.setBrush(STEEL_COLOR)
+            painter.setPen(QPen(QColor(150, 156, 168), max(1.0, size / 14.0)))
+            painter.drawPolygon(blade)
+
+        elif weapon == BARDICHE:
+            # Бердыш — древко и широкое полукруглое лезвие
+            painter.setPen(QPen(WOOD_COLOR, thick, Qt.SolidLine, Qt.RoundCap))
+            painter.drawLine(handle, point)
+
+            blade = QPolygonF([
+                point,
+                QPointF(point.x() - half * 0.4, point.y() + half * 0.5),
+                QPointF(point.x() - half * 0.9, point.y() + half * 1.1),
+                QPointF(point.x() - half * 0.2, point.y() + half * 0.9),
+            ])
+            painter.setBrush(STEEL_COLOR)
+            painter.setPen(QPen(QColor(150, 156, 168), max(1.0, size / 14.0)))
+            painter.drawPolygon(blade)
+
+        elif weapon == HALBERD:
+            # Алебарда — древко, топорик сбоку и копейный шип сверху
+            painter.setPen(QPen(WOOD_COLOR, thick, Qt.SolidLine, Qt.RoundCap))
+            painter.drawLine(handle, point)
+
+            blade = QPolygonF([
+                between(0.68),
+                QPointF(point.x() - half * 0.6, point.y() + half * 0.7),
+                QPointF(point.x() - half * 0.05, point.y() + half * 0.95),
+            ])
+            painter.setBrush(STEEL_COLOR)
+            painter.setPen(QPen(QColor(150, 156, 168), max(1.0, size / 14.0)))
+            painter.drawPolygon(blade)
+
+            painter.setPen(QPen(STEEL_COLOR, thick * 0.6, Qt.SolidLine,
+                                Qt.RoundCap))
+            painter.drawLine(point, QPointF(point.x() + half * 0.3,
+                                            point.y() - half * 0.3))
+
+        elif weapon == CLEAVER:
+            # Секач — короткая рукоять и широкое тяжёлое лезвие
+            grip = between(0.3)
+            painter.setPen(QPen(WOOD_COLOR, thick, Qt.SolidLine, Qt.RoundCap))
+            painter.drawLine(handle, grip)
+
+            blade = QPolygonF([
+                grip,
+                QPointF(point.x(), point.y() - half * 0.25),
+                QPointF(point.x() + half * 0.25, point.y() + half * 0.6),
+                QPointF(grip.x() + half * 0.25, grip.y() + half * 0.6),
+            ])
+            painter.setBrush(STEEL_COLOR)
+            painter.setPen(QPen(QColor(150, 156, 168), max(1.0, size / 14.0)))
+            painter.drawPolygon(blade)
+
+        elif weapon == MORNINGSTAR:
+            # Шипастая палица — рукоять и большой шипастый шар
+            painter.setPen(QPen(WOOD_COLOR, thick * 1.3, Qt.SolidLine,
+                                Qt.RoundCap))
+            painter.drawLine(handle, between(0.6))
+
+            painter.setBrush(STONE_COLOR)
+            painter.setPen(QPen(STONE_BORDER, max(1.0, size / 16.0)))
+            painter.drawEllipse(QRectF(point.x() - half * 0.4,
+                                       point.y() - half * 0.4,
+                                       half * 0.8, half * 0.8))
+
+            painter.setPen(QPen(STONE_BORDER, max(1.0, size / 20.0),
+                                Qt.SolidLine, Qt.RoundCap))
+            painter.drawLine(QPointF(point.x(), point.y() - half * 0.4),
+                             QPointF(point.x(), point.y() - half * 0.65))
+            painter.drawLine(QPointF(point.x(), point.y() + half * 0.4),
+                             QPointF(point.x(), point.y() + half * 0.65))
+            painter.drawLine(QPointF(point.x() - half * 0.4, point.y()),
+                             QPointF(point.x() - half * 0.65, point.y()))
+            painter.drawLine(QPointF(point.x() + half * 0.4, point.y()),
+                             QPointF(point.x() + half * 0.65, point.y()))
+
         painter.restore()
 
     def draw_inventory_icon(self, painter, item, cx, cy, size):
@@ -672,6 +1018,24 @@ class PaintingMixin:
             self.draw_log(painter, cx, cy, size)
         elif item == STONE:
             self.draw_stone(painter, cx, cy, size)
+        elif item == PLANKS:
+            self.draw_planks(painter, cx, cy, size)
+        elif item == ROPE:
+            self.draw_rope(painter, cx, cy, size)
+        elif item == CHARCOAL:
+            self.draw_charcoal(painter, cx, cy, size)
+        elif item == TORCH:
+            self.draw_torch(painter, cx, cy, size)
+        elif item == FISHING_ROD:
+            self.draw_fishing_rod(painter, cx, cy, size)
+        elif item == NET:
+            self.draw_net(painter, cx, cy, size)
+        elif item == PADDLE:
+            self.draw_paddle(painter, cx, cy, size)
+        elif item == BANDAGE:
+            self.draw_bandage(painter, cx, cy, size)
+        elif item in CRAFT_HEAL:
+            self.draw_medicine(painter, cx, cy, size, item)
         elif item in WEAPON_DAMAGE:
             self.draw_weapon(painter, cx, cy, size, item)
         elif item in DISH_HEAL:
@@ -720,6 +1084,93 @@ class PaintingMixin:
         painter.setBrush(STONE_COLOR)
         painter.setPen(QPen(STONE_BORDER, max(1.0, size / 12.0)))
         painter.drawPolygon(stone)
+
+        painter.restore()
+
+    # -----------------------------------------------------------------
+    # Предметы мастерской, которые не оружие: материалы и инструменты
+    # -----------------------------------------------------------------
+    def draw_planks(self, painter, cx, cy, size):
+        """Рисует доски — стопку ровных досок."""
+        painter.save()
+
+        board = size * 0.24
+        painter.setBrush(LOG_COLOR)
+        painter.setPen(QPen(LOG_BORDER, max(1.0, size / 14.0)))
+        for i in (-1, 0, 1):
+            painter.drawRect(QRectF(cx - size * 0.4,
+                                    cy + i * board * 1.15 - board / 2,
+                                    size * 0.8, board))
+
+        painter.restore()
+
+    def draw_rope(self, painter, cx, cy, size):
+        """Рисует моток верёвки — кольцо с выпущенным концом."""
+        painter.save()
+
+        painter.setBrush(Qt.NoBrush)
+        painter.setPen(QPen(QColor(196, 164, 96), max(2.0, size / 9.0)))
+        r = size * 0.32
+        painter.drawEllipse(QRectF(cx - r, cy - r, r * 2, r * 2))
+        painter.drawLine(QPointF(cx + r * 0.6, cy + r * 0.6),
+                         QPointF(cx + r * 1.15, cy + r * 1.15))
+
+        painter.restore()
+
+    def draw_charcoal(self, painter, cx, cy, size):
+        """Рисует уголь — тёмный кусок с блеском."""
+        painter.save()
+
+        half = size / 2.0
+        chunk = QPolygonF([
+            QPointF(cx - half * 0.8, cy + half * 0.4),
+            QPointF(cx - half * 0.3, cy - half * 0.7),
+            QPointF(cx + half * 0.6, cy - half * 0.5),
+            QPointF(cx + half * 0.8, cy + half * 0.6),
+        ])
+        painter.setBrush(QColor(46, 46, 52))
+        painter.setPen(QPen(QColor(20, 20, 24), max(1.0, size / 12.0)))
+        painter.drawPolygon(chunk)
+
+        painter.setPen(QPen(QColor(150, 150, 160), max(1.0, size / 16.0)))
+        painter.drawLine(QPointF(cx - half * 0.2, cy),
+                         QPointF(cx + half * 0.2, cy - half * 0.25))
+
+        painter.restore()
+
+    def draw_torch(self, painter, cx, cy, size):
+        """Рисует факел — палка с горящим огоньком на конце."""
+        painter.save()
+
+        painter.setPen(QPen(WOOD_COLOR, max(3.0, size / 7.0), Qt.SolidLine,
+                            Qt.RoundCap))
+        painter.drawLine(QPointF(cx - size * 0.2, cy + size * 0.4),
+                         QPointF(cx + size * 0.15, cy - size * 0.15))
+
+        painter.setBrush(QColor(240, 150, 40))
+        painter.setPen(QPen(QColor(180, 80, 20), max(1.0, size / 14.0)))
+        painter.drawEllipse(QRectF(cx + size * 0.02, cy - size * 0.45,
+                                   size * 0.4, size * 0.45))
+
+        painter.restore()
+
+    def draw_fishing_rod(self, painter, cx, cy, size):
+        """Рисует удочку — удилище, леска и крючок."""
+        painter.save()
+
+        painter.setPen(QPen(WOOD_COLOR, max(2.0, size / 9.0), Qt.SolidLine,
+                            Qt.RoundCap))
+        painter.drawLine(QPointF(cx - size * 0.4, cy + size * 0.3),
+                         QPointF(cx + size * 0.4, cy - size * 0.35))
+
+        painter.setPen(QPen(QColor(220, 230, 240), max(1.0, size / 16.0)))
+        painter.drawLine(QPointF(cx + size * 0.4, cy - size * 0.35),
+                         QPointF(cx + size * 0.25, cy + size * 0.4))
+
+        painter.setBrush(Qt.NoBrush)
+        painter.setPen(QPen(STONE_BORDER, max(1.0, size / 14.0)))
+        painter.drawEllipse(QRectF(cx + size * 0.15, cy + size * 0.3,
+                                   size * 0.2, size * 0.2))
 
         painter.restore()
 
@@ -788,6 +1239,36 @@ class PaintingMixin:
 
         painter.restore()
 
+    def list_window(self, selected, total, capacity):
+        """
+        Первый видимый ряд длинного списка, чтобы выделение было видно.
+
+        Рецептов и предметов в игре стало так много, что все они не помещаются
+        на карту целиком: список показывается окном из capacity строк, а
+        выбранная строка всегда держится внутри него — список прокручивается.
+        """
+        if total <= capacity:
+            return 0
+        first = selected - capacity // 2
+        return max(0, min(first, total - capacity))
+
+    def draw_scroll_marks(self, painter, first, capacity, total):
+        """Помечает справа, что список длиннее экрана и что в нём ещё есть."""
+        if total <= capacity:
+            return
+
+        painter.setPen(QPen(COLOR_HINT))
+        painter.setFont(QFont("DejaVu Sans", 9))
+        right = self.width() - 210
+
+        if first > 0:
+            painter.drawText(QPoint(right, 92), f"↑ ещё {first} выше")
+
+        rest = total - first - capacity
+        if rest > 0:
+            painter.drawText(QPoint(right, VIEW_ROWS * TILE_SIZE - 8),
+                             f"↓ ещё {rest} ниже")
+
     def draw_inventory(self, painter):
         """
         Рисует большую сумку поверх карты (клавиша I).
@@ -823,8 +1304,14 @@ class PaintingMixin:
                              "по клетке.")
         else:
             selected = self.inv_cursor % len(items)
-            for index, item in enumerate(items):
-                y = 100 + index * 26
+            top = 100
+            row_h = 26
+            capacity = max(1, (VIEW_ROWS * TILE_SIZE - top - row_h) // row_h)
+            first = self.list_window(selected, len(items), capacity)
+
+            for index, item in enumerate(items[first:first + capacity],
+                                          start=first):
+                y = top + (index - first) * row_h
 
                 if index == selected:
                     painter.setPen(QPen(COLOR_SLOT, 1))
@@ -842,6 +1329,8 @@ class PaintingMixin:
                 painter.setPen(QPen(COLOR_HINT))
                 painter.setFont(QFont("DejaVu Sans", 9))
                 painter.drawText(QPoint(330, y), self.item_hint(item))
+
+            self.draw_scroll_marks(painter, first, capacity, len(items))
 
         painter.restore()
 
@@ -877,8 +1366,14 @@ class PaintingMixin:
             return
 
         selected = self.craft_index % len(CRAFT_RECIPES)
-        for index, recipe in enumerate(CRAFT_RECIPES):
-            y = 100 + index * 30
+        top = 100
+        row_h = 30
+        capacity = max(1, (VIEW_ROWS * TILE_SIZE - top - row_h) // row_h)
+        first = self.list_window(selected, len(CRAFT_RECIPES), capacity)
+
+        for index, recipe in enumerate(CRAFT_RECIPES[first:first + capacity],
+                                      start=first):
+            y = top + (index - first) * row_h
             ready = self.can_craft(recipe)
 
             if index == selected:
@@ -904,10 +1399,12 @@ class PaintingMixin:
                                  f"можно смастерить ({effect})" if effect
                                  else "можно смастерить")
 
-        # Подсказка по выбранному рецепту
+        self.draw_scroll_marks(painter, first, capacity, len(CRAFT_RECIPES))
+
+        # Подсказка по выбранному рецепту — внизу окна мастерской
         painter.setPen(QPen(COLOR_HINT))
         painter.setFont(QFont("DejaVu Sans", 10))
-        painter.drawText(QPoint(30, 100 + len(CRAFT_RECIPES) * 30 + 12),
+        painter.drawText(QPoint(30, VIEW_ROWS * TILE_SIZE - 24),
                          self.craft_hint())
 
         painter.restore()

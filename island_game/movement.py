@@ -206,6 +206,8 @@ class MovementMixin:
         # Человечек смотрит туда, куда идёт: туда же он бьёт по Space или F
         self.facing = (self.move_dy, self.move_dx)
         self.try_move(self.move_dy, self.move_dx)
+        # С веслом на плоту шаги идут чаще: задержку берём у move_delay()
+        self.timer.setInterval(self.move_delay())
         self.timer.start()
 
     def keyReleaseEvent(self, event):

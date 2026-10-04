@@ -128,7 +128,8 @@ def run(session):
     session.world.reset_game()
     collect_everything(session)
     session.check("все предметы игры лежат в сумке",
-          len(session.world.inventory_order()) == 10,
+          len(session.world.inventory_order())
+          == 3 + len(game.WEAPON_DAMAGE) + len(game.DISH_HEAL),
           session.world.inventory_order())
     session.check("в панель попадают только девять слотов",
           len(session.world.hotbar_items()) == game.HOTBAR_SLOTS,

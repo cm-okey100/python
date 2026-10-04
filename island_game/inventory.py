@@ -119,6 +119,13 @@ class InventoryMixin:
         if self.inventory.get(STONE, 0) > 0:
             items.append(STONE)
 
+        # Что смастерили в мастерской не из оружия: материалы, инструменты
+        # и целебные снадобья
+        for item in (PLANKS, ROPE, CHARCOAL, TORCH, FISHING_ROD, NET,
+                     PADDLE, BANDAGE, MEDICINE, FIRST_AID):
+            if self.inventory.get(item, 0) > 0:
+                items.append(item)
+
         return items
 
     def selected_item(self):
@@ -155,7 +162,7 @@ class InventoryMixin:
                     f"палки — мастерская (K)")
 
         if item == STONE:
-            return "материал: из камня мастерят копьё и топор (K)"
+            return "материал: из камня мастерят оружие в мастерской (K)"
 
         if item in WEAPON_DAMAGE:
             if item == self.weapon_name():
@@ -164,8 +171,15 @@ class InventoryMixin:
                 hint = (f"оружие: урон {WEAPON_DAMAGE[item]}, в бою человечек "
                         f"берёт сильнее")
             if item == STICK:
-                hint += ", а в мастерской (K) — на копьё и топор"
+                hint += ", а в мастерской (K) — на оружие посерьёзнее"
             return hint
+
+        if item in CRAFT_HEAL:
+            return (f"снадобье: применить (E) — "
+                    f"+{CRAFT_HEAL[item]} здоровья")
+
+        if item in CRAFT_HINT:
+            return CRAFT_HINT[item]
 
         return ""
 
@@ -285,6 +299,13 @@ class InventoryMixin:
                                  f"самым сильным оружием "
                                  f"({self.weapon_name()}).")
             return True
+
+        if item in CRAFT_HEAL:
+            return self.use_medicine(item)
+
+        if item in CRAFT_HINT:
+            self.set_message(CRAFT_HINT[item])
+            return False
 
         return False
 

@@ -41,13 +41,16 @@ class CraftMixin:
 
     def best_craft(self):
         """
-        Самый ценный рецепт, который можно собрать сейчас (или None).
+        Самый сильный рецепт, который можно собрать сейчас (или None).
 
-        Рецепты в CRAFT_RECIPES идут от простого к сложному: сперва палки,
-        потом копьё и топор. Берём последний доступный — он сильнее.
+        Рецепты дают разное оружие, поэтому из доступных берём то, у которого
+        урон больше (см. WEAPON_DAMAGE): так подсказка всегда советует лучшее
+        оружие, даже если список рецептов переставили.
         """
         ready = self.available_crafts()
-        return ready[-1] if ready else None
+        if not ready:
+            return None
+        return max(ready, key=lambda recipe: WEAPON_DAMAGE.get(recipe["item"], 0))
 
     def recipe_text(self, recipe):
         """Строка рецепта: «палка × 2 ← 1 бревно»."""
@@ -180,7 +183,7 @@ class CraftMixin:
             return (f"не из чего мастерить "
                     f"(нужны брёвна, палки и камни), смастерено {self.crafted}")
 
-        best = ready[-1]
+        best = self.best_craft()
         return (f"можно смастерить «{best['item']}» "
                 f"({ingredients_text(best['ingredients'])}), "
                 f"смастерено {self.crafted}")
