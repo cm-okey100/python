@@ -681,14 +681,17 @@ def home_caves(world):
         for spot, item in zip(cave_loot_spots(cave_map), place["loot"]):
             items[spot] = item
 
-        caves.append({
+        cave = {
             "mouth": mouth,
             "cells": set(chamber),
             "world": cave_map,
             "items": items,
             "exit": exit_spot,
             "entry": entry,
-        })
+        }
+        if place.get("boss"):
+            cave["boss"] = dict(place["boss"])
+        caves.append(cave)
 
     return caves
 

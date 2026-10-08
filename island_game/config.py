@@ -331,6 +331,16 @@ PIRATE_BODY = QColor(198, 70, 62)
 PIRATE_DARK = QColor(28, 26, 34)
 PIRATE_HP = QColor(232, 96, 96)
 
+# --- Босс грота: Корешок --------------------------------------------
+# Статичный босс одной пещеры: сам не ходит, но хлещёт по лицу, когда
+# человечек подходит вплотную, и отдаёт саблю, когда его побеждают.
+SPROUT_BOSS_NAME = "Корешок"
+SPROUT_BOSS_HEALTH = 30      # у босса здоровье потолще, чем у пирата
+SPROUT_BOSS_DAMAGE = 8       # урон корнем-хлыстом, если подойти вплотную
+SPROUT_BOSS_BODY = QColor(122, 190, 92)   # зелёное тело Корешка
+SPROUT_BOSS_DARK = QColor(44, 74, 34)     # тёмно-зелёная окантовка
+SPROUT_BOSS_HP = QColor(140, 210, 120)    # цвет полоски здоровья босса
+
 # Сумка: сколько предметов она вмещает. Слотов хватает, даже если собрать
 # сразу всю еду, все блюда и всё оружие игры (в том числе крафтовое).
 INVENTORY_SLOTS = 42        # сколько слотов у сумки человечка
@@ -674,7 +684,12 @@ CAVE_LOOT_TABLE = [        # что может лежать в сгенерир�
 # и что лежит в гроте этой пещеры. Копьё и саблю пираты спрятали
 # в двух дальних пещерах, а в остальных — запас бананов.
 HOME_CAVES = [
-    {"mouth": (22, 5), "loot": [BANANA, BANANA]},
+    {"mouth": (22, 5), "loot": [BANANA, BANANA],
+     "boss": {"name": SPROUT_BOSS_NAME,
+              "row": 11, "col": 12,
+              "health": SPROUT_BOSS_HEALTH,
+              "drops": SABER,
+              "is_boss": True}},
     {"mouth": (13, 36), "loot": [BANANA, BANANA]},
     {"mouth": (27, 6), "loot": [SABER, BANANA, BANANA]},
     {"mouth": (27, 25), "loot": [SPEAR, BANANA, BANANA]},
@@ -695,8 +710,15 @@ FISH_SPOTS = [home_spot(row, col) for row, col in HOME_FISH_SPOTS]
 WEAPON_SPOTS = [home_spot(row, col) + (weapon,)
                 for row, col, weapon in HOME_WEAPON_SPOTS]
 PIRATE_SPOTS = [home_spot(row, col) for row, col in HOME_PIRATE_SPOTS]
-CAVES = [{"mouth": home_spot(*place["mouth"]), "loot": list(place["loot"])}
-         for place in HOME_CAVES]
+# boss — опциональное поле: в этой пещере стоит статичный босс. Переносится
+# в CAVES и дальше в готовый грот (world.home_caves), откуда caves.enter_cave
+# спавнит босса и даёт ему оружие (drops) при смерти.
+CAVES = []
+for place in HOME_CAVES:
+    cave = {"mouth": home_spot(*place["mouth"]), "loot": list(place["loot"])}
+    if place.get("boss"):
+        cave["boss"] = dict(place["boss"])
+    CAVES.append(cave)
 OBJECTS = [home_spot(row, col) + (tile,)
            for row, col, tile in HOME_OBJECTS]
 

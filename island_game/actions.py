@@ -88,9 +88,14 @@ class ActionMixin:
         """
         Бьёт пирата: отнимает здоровье, а когда оно кончится —
         убирает пирата с карты и оставляет на его месте банан.
+
+        Если цель — босс грота (Корешок), победа выдаёт его добычу.
         """
         damage = self.attack_damage()
         pirate["health"] -= damage
+
+        if pirate.get("is_boss"):
+            return self.hit_boss(pirate, row, col, damage)
 
         if pirate["health"] <= 0:
             self.pirates = [other for other in self.pirates if other is not pirate]
@@ -108,6 +113,26 @@ class ActionMixin:
         else:
             self.set_message(f"Удар ({self.weapon_name()}): −{damage} здоровья. "
                              f"У пирата осталось {pirate['health']}.")
+
+        self.update()
+        return True
+
+    def hit_boss(self, boss, row, col, damage):
+        """
+        Побеждает статичного босса грота. Пока он жив, стоит на месте и
+        хлещёт по лицу; победив его, на его клетке появляется добыча.
+        """
+        if boss["health"] <= 0:
+            self.pirates = [other for other in self.pirates if other is not boss]
+            reward = boss.get("drops", BANANA)
+            if (row, col) not in self.items:
+                self.items[(row, col)] = reward
+            self.set_message(f"{SPROUT_BOSS_NAME} повержен! Из его корней "
+                             f"выпадает {reward} — шагните на эту клетку, "
+                             f"чтобы подобрать.")
+        else:
+            self.set_message(f"Удар ({self.weapon_name()}): −{damage} здоровья. "
+                             f"У {SPROUT_BOSS_NAME} осталось {boss['health']}.")
 
         self.update()
         return True

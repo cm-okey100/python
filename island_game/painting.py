@@ -87,6 +87,14 @@ class PaintingMixin:
                     self.draw_pirate(painter, pirate_row, pirate_col,
                                      pirate["health"])
 
+        # Босс грота (Корешок): стоит внутри, поэтому рисуется и в гроте
+        boss = self.cave_boss()
+        if boss is not None:
+            boss_row = boss["row"] - origin_row
+            boss_col = boss["col"] - origin_col
+            if 0 <= boss_row < VIEW_ROWS and 0 <= boss_col < VIEW_COLS:
+                self.draw_boss(painter, boss_row, boss_col, boss["health"])
+
         # Иконка человечка
         self.draw_player(painter,
                          self.player_row - origin_row,
@@ -453,6 +461,44 @@ class PaintingMixin:
         # Полоска здоровья пирата
         self.draw_health_bar(painter, cx - radius, screen_row * TILE_SIZE + 3,
                              radius * 2, 4, health, PIRATE_HEALTH, PIRATE_HP)
+
+        painter.restore()
+
+    def draw_boss(self, painter, screen_row, screen_col, health):
+        """
+        Рисует статичного босса грота Корешка: зелёный куст-росток,
+        корень-хлыст, которым он хлещёт по лицу, и полоска здоровья.
+        """
+        painter.save()
+
+        cx = screen_col * TILE_SIZE + TILE_SIZE // 2
+        cy = screen_row * TILE_SIZE + TILE_SIZE // 2
+        radius = TILE_SIZE // 2 - 3
+
+        # Зелёное тело босса
+        painter.setPen(QPen(SPROUT_BOSS_DARK, 2))
+        painter.setBrush(SPROUT_BOSS_BODY)
+        painter.drawEllipse(QPoint(cx, cy), radius, radius)
+
+        # Листья на макушке — он ведь росток
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(SPROUT_BOSS_DARK)
+        painter.drawEllipse(QPoint(cx - 4, cy - radius + 5), 4, 6)
+        painter.drawEllipse(QPoint(cx + 4, cy - radius + 5), 4, 6)
+
+        # Глаза
+        painter.setBrush(QColor(245, 240, 230))
+        painter.drawEllipse(QPoint(cx - 4, cy), 2, 2)
+        painter.drawEllipse(QPoint(cx + 4, cy), 2, 2)
+
+        # Корень-хлыст, которым босс бьёт
+        painter.setPen(QPen(WOOD_COLOR, 3, Qt.SolidLine, Qt.RoundCap))
+        painter.drawLine(QPointF(cx - 8, cy + 6), QPointF(cx - 16, cy + 12))
+
+        # Полоска здоровья босса
+        self.draw_health_bar(painter, cx - radius, screen_row * TILE_SIZE + 3,
+                             radius * 2, 4, health, SPROUT_BOSS_HEALTH,
+                             SPROUT_BOSS_HP)
 
         painter.restore()
 

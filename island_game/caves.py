@@ -63,17 +63,26 @@ class CaveMixin:
         self.items = cave["items"]
         self.trees = {}             # в гроте деревьев нет
         self.rocks = {}             # и скал тоже — камни берут на острове
-        self.pirates = []           # и пираты в пещеру не ходят
+        # Пираты в грот не спускаются, но в пещере может таиться
+        # статичный босс (Корешок) — он стоит на месте и хлещёт по лицу
+        boss = cave.get("boss")
+        boss_alive = boss is not None and boss.get("health", 0) > 0
+        self.pirates = [boss] if boss_alive else []
         self.on_raft = False        # плот остаётся у берега
 
         self.player_row, self.player_col = cave["entry"]
         self.steps += 1
         self.stop_walking()         # перед спуском человечек останавливается
 
-        self.set_message("Человечек шагнул в тёмный грот — и оказался "
-                         "в пещере (отдельная локация). Здесь темно: "
-                         "видно только вокруг факела, а клад лежит "
-                         "в глубине. Выход — клетка с лестницей.")
+        if boss_alive:
+            self.set_message("Человечек шагнул в тёмный грот — и увидел в "
+                             "глубине Корешка, зелёного босса, который хлещет "
+                             "по лицу. Побейте его — он отдаст саблю!")
+        else:
+            self.set_message("Человечек шагнул в тёмный грот — и оказался "
+                             "в пещере (отдельная локация). Здесь темно: "
+                             "видно только вокруг факела, а клад лежит "
+                             "в глубине. Выход — клетка с лестницей.")
         self.pick_up()
         self.update()
         return True
@@ -120,8 +129,45 @@ class CaveMixin:
         self.steps += 1
 
         self.pick_up()
+        self.cave_boss_strike()     # если рядом Корешок — он хлещёт по лицу
         self.update()
         return True
+
+    # ------------------------------------------------------------------
+    # Статичный босс грота (Корешок)
+    # ------------------------------------------------------------------
+    def cave_boss(self):
+        """Возвращает живого статичного босса грота (Корешка) или None."""
+        if not self.in_cave:
+            return None
+
+        boss = self.cave.get("boss")
+        if boss is not None and boss.get("health", 0) > 0:
+            return boss
+        return None
+
+    def cave_boss_strike(self):
+        """
+        Статичный босс не ходит сам, но хлещёт по лицу, когда человечек
+        подходит вплотную. В пещере пираты не двигаются (on_pirate_timer
+        здесь спит), поэтому «ход» босса привязан к шагу человечка.
+        """
+        boss = self.cave_boss()
+        if boss is None:
+            return
+
+        if manhattan((self.player_row, self.player_col),
+                     (boss["row"], boss["col"])) != 1:
+            return
+
+        self.hurt_player(SPROUT_BOSS_DAMAGE,
+                         f"Корешок хлещёт вас по лицу корнями! "
+                         f"−{SPROUT_BOSS_DAMAGE} здоровья.")
+        if self.game_over:
+            # надпись «пираты одолели» тут не про них — поправим её
+            self.message = ("Корешок одолел человечка, хлеща его по лицу! "
+                            "Нажмите R, чтобы начать заново.")
+            self.update()
 
     def stop_walking(self):
         """
