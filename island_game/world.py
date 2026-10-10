@@ -691,6 +691,8 @@ def home_caves(world):
         }
         if place.get("boss"):
             cave["boss"] = dict(place["boss"])
+        if place.get("spurt"):
+            cave["spurt"] = [dict(member) for member in place["spurt"]]
         caves.append(cave)
 
     return caves

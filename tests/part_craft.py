@@ -47,8 +47,10 @@ def run(session):
           len(session.world.rocks))
     session.check("рецепты крафта заданы", len(game.CRAFT_RECIPES) >= 3,
           game.CRAFT_RECIPES)
-    session.check("все рецепты дают оружие",
-          all(recipe["item"] in game.WEAPON_DAMAGE
+    # В мастерской делают не только оружие, но и материалы, инструменты
+    # и снадобья: результат любого рецепта — один из предметов мастерской.
+    session.check("все рецепты дают предмет мастерской",
+          all(recipe["item"] in game.CRAFTED_ITEMS
               for recipe in game.CRAFT_RECIPES),
           [recipe["item"] for recipe in game.CRAFT_RECIPES])
     session.check("саблю скрафтить нельзя",

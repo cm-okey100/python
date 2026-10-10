@@ -67,7 +67,14 @@ class CaveMixin:
         # статичный босс (Корешок) — он стоит на месте и хлещёт по лицу
         boss = cave.get("boss")
         boss_alive = boss is not None and boss.get("health", 0) > 0
-        self.pirates = [boss] if boss_alive else []
+        spurt_crew = cave.get("spurt")
+        spurt_alive = ([member for member in spurt_crew
+                        if member.get("health", 0) > 0]
+                       if spurt_crew else [])
+        if boss_alive:
+            self.pirates = [boss]
+        else:
+            self.pirates = spurt_alive
         self.on_raft = False        # плот остаётся у берега
 
         self.player_row, self.player_col = cave["entry"]
@@ -79,10 +86,17 @@ class CaveMixin:
                              "глубине Корешка, зелёного босса, который хлещет "
                              "по лицу. Побейте его — он отдаст саблю!")
         else:
-            self.set_message("Человечек шагнул в тёмный грот — и оказался "
-                             "в пещере (отдельная локация). Здесь темно: "
-                             "видно только вокруг факела, а клад лежит "
-                             "в глубине. Выход — клетка с лестницей.")
+            if spurt_alive:
+                self.set_message("Человечек шагнул в тёмный грот — и там уже "
+                                 "шуршал Спут с двумя слугами. Кальмар шипит "
+                                 "ближним и кусает с расстояния, а слуги "
+                                 "тянутся к лицу. Побейте их — Спут отдаст "
+                                 "огнестрел!")
+            else:
+                self.set_message("Человечек шагнул в тёмный грот — и оказался "
+                                 "в пещере (отдельная локация). Здесь темно: "
+                                 "видно только вокруг факела, а клад лежит "
+                                 "в глубине. Выход — клетка с лестницей.")
         self.pick_up()
         self.update()
         return True

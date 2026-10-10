@@ -145,8 +145,15 @@ def run(session):
     session.check("до каждой пещеры доплывают на плоту",
           all(tile in boat for cave in caves for tile in cave["cells"]))
     session.check("пещеры есть не только на домашнем острове",
-          all(any(tile not in islands[0] for tile in cave["cells"])
+          any(any(tile not in islands[0] for tile in cave["cells"])
               for cave in caves), [cave["mouth"] for cave in caves])
+    # Новое: на домашнем острове теперь есть свой грот с Спут-боссом.
+    session.check("на домашнем острове есть банановый грот со Спустом",
+          any(any(tile in islands[0] for tile in cave["cells"])
+              and cave.get("spurt") and any(item == game.BANANA
+                  for item in cave["items"].values())
+              for cave in caves),
+          [cave["mouth"] for cave in caves if cave.get("spurt")])
 
     far_spots = [spot for spot in list(game.BANANA_SPOTS) + list(game.FISH_SPOTS)
                  if spot not in foot]

@@ -86,16 +86,26 @@ class ActionMixin:
 
     def hit_pirate(self, pirate, row, col):
         """
-        Бьёт пирата: отнимает здоровье, а когда оно кончится —
-        убирает пирата с карты и оставляет на его месте банан.
+        Бьёт врага: отнимает здоровье, а когда оно кончится — убирает
+        его с карты и оставляет на его месте добычу.
 
-        Если цель — босс грота (Корешок), победа выдаёт его добычу.
+        Обычный пират оставляет банан, статичный босс (Корешок) — саблю,
+        главарь Спут — огнестрельное оружие, а его слуги просто падают.
         """
         damage = self.attack_damage()
         pirate["health"] -= damage
 
         if pirate.get("is_boss"):
+            # Победа над статичным боссом (Корешок) выдаёт его добычу
             return self.hit_boss(pirate, row, col, damage)
+
+        if pirate.get("is_spurt"):
+            # Победа над главарём Спут отдаёт его огнестрельное оружие
+            return self.kill_spurt(pirate, row, col, damage)
+
+        if pirate.get("is_minion"):
+            # Слуга Спут падает без особой добычи
+            return self.kill_minion(pirate, row, col, damage)
 
         if pirate["health"] <= 0:
             self.pirates = [other for other in self.pirates if other is not pirate]
@@ -133,6 +143,50 @@ class ActionMixin:
         else:
             self.set_message(f"Удар ({self.weapon_name()}): −{damage} здоровья. "
                              f"У {SPROUT_BOSS_NAME} осталось {boss['health']}.")
+
+        self.update()
+        return True
+
+    def kill_spurt(self, boss, row, col, damage):
+        """
+        Побеждает главаря Спут: когда его здоровье кончится, он отступает,
+        а вместе с ним сходят его слуги; на его клетке появляется добыча —
+        огнестрельное оружие, которое нужно подобрать.
+        """
+        if boss["health"] <= 0:
+            # Спут повержен: убиваем его и всех его слуг
+            self.pirates = [other for other in self.pirates
+                            if other is not boss and not other.get("is_minion")]
+            self.defeated += 1
+            reward = boss.get("drops", BANANA)
+            if (row, col) not in self.items:
+                self.items[(row, col)] = reward
+            self.set_message(f"{SPURT_NAME} повержен! Он отступает, "
+                             f"а из-под него торчит {reward} — шагните на "
+                             f"эту клетку, чтобы подобрать.")
+        else:
+            self.set_message(f"Удар ({self.weapon_name()}): −{damage} здоровья. "
+                             f"У {SPURT_NAME} осталось {boss['health']}.")
+
+        self.update()
+        return True
+
+    def kill_minion(self, minion, row, col, damage):
+        """
+        Побеждает слугу Спут: когда её здоровье кончится, она падает,
+        а на её клетке появляется добыча (по умолчанию — банан).
+        """
+        if minion["health"] <= 0:
+            self.pirates = [other for other in self.pirates if other is not minion]
+            self.defeated += 1
+            reward = minion.get("drops", BANANA)
+            if (row, col) not in self.items:
+                self.items[(row, col)] = reward
+            self.set_message("Слуга Спут упокоилась. На её месте лежит "
+                             f"{reward}.")
+        else:
+            self.set_message(f"Удар ({self.weapon_name()}): −{damage} здоровья. "
+                             f"У слуги осталось {minion['health']}.")
 
         self.update()
         return True
@@ -657,7 +711,24 @@ class ActionMixin:
 
     def on_pirate_timer(self):
         """
-        Ход пиратов: каждый пират либо бьёт человечка, либо идёт к нему.
+        Ход врагов: на острове бродят пираты, а в гроте — Спут со слугами.
+
+        Пираты замечают человечка в радиусе PIRATE_ALERT_RADIUS, обходят
+        деревья и скалы по кратчайшему пути, а пока не заметили — бродят.
+        В гроте Спут и его слуги, пока человечек в пещере, идут к нему
+        и кусают, а в пещеру не спускается ни один пират.
+        """
+        if self.game_over:
+            return
+
+        if self.in_cave:
+            self.spurt_step()
+        else:
+            self.island_pirate_step()
+
+    def island_pirate_step(self):
+        """
+        Ход пиратов на острове: каждый либо бьёт человечка, либо идёт к нему.
 
         Пират замечает человечка в радиусе PIRATE_ALERT_RADIUS и обходит
         деревья и скалы по кратчайшему пути, а пока не заметил — бродит
@@ -701,6 +772,67 @@ class ActionMixin:
                              f"−{hits * PIRATE_DAMAGE} здоровья.")
         else:
             self.update()
+
+    def spurt_step(self):
+        """
+        Ход Спут со слугами в гроте: пока человечек в пещере, все они
+        идут к нему по кратчайшему пути, а подойдя вплотную — кусают.
+
+        Спут и слуги — живые враги (в отличие от статичного Корешка):
+        они бродят по гроту, обходят друг друга и кусают, когда
+        человечек оказывается рядом. Обычные пираты в пещеру не спускаются.
+        """
+        if self.game_over:
+            return
+
+        player = (self.player_row, self.player_col)
+        hits = 0
+        damage = 0
+
+        for member in self.pirates:
+            if not (member.get("is_spurt") or member.get("is_minion")):
+                continue
+            if member.get("health", 1) <= 0:
+                continue
+
+            position = (member["row"], member["col"])
+
+            # Спут или слуга стоит вплотную к человечку — кусает, а не идёт
+            if manhattan(position, player) == 1:
+                hits += 1
+                damage += self.spurt_member_damage(member)
+                continue
+
+            # На клетку человечка и на других врагов заходить нельзя,
+            # но своя собственная клетка врагу не мешает
+            blocked = {player}
+            blocked.update((other["row"], other["col"]) for other in self.pirates
+                           if other is not member)
+
+            step = next_step_towards(self.world, position, player, blocked)
+            if step is not None:
+                member["row"], member["col"] = step
+
+        if hits == 1:
+            self.hurt_player(damage,
+                             f"Спут кусает вас клешнёй! −{damage} здоровья.")
+        elif hits:
+            self.hurt_player(damage,
+                             f"{hits} твари Спут шипят на вас! −{damage} здоровья.")
+        else:
+            self.update()
+
+        if self.game_over:
+            # надпись «пираты одолели» тут не про пиратов — поправим её
+            self.message = (f"{SPURT_NAME} одолел человечка, кусая его клешнёй! "
+                            f"Нажмите R, чтобы начать заново.")
+            self.update()
+
+    def spurt_member_damage(self, member):
+        """Урон врага Спут: клешня главаря мощнее укуса его слуги."""
+        if member.get("is_spurt"):
+            return SPURT_DAMAGE
+        return SPURT_MINION_DAMAGE
 
     def finish_game(self, message=None, won=False, reason=""):
         """
