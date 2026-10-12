@@ -144,6 +144,7 @@ class CaveMixin:
 
         self.pick_up()
         self.cave_boss_strike()     # если рядом Корешок — он хлещёт по лицу
+        self.spurt_retaliation()   # если рядом Спут или слуга — кусают
         self.update()
         return True
 
@@ -181,6 +182,40 @@ class CaveMixin:
             # надпись «пираты одолели» тут не про них — поправим её
             self.message = ("Корешок одолел человечка, хлеща его по лицу! "
                             "Нажмите R, чтобы начать заново.")
+            self.update()
+
+    def spurt_retaliation(self):
+        """
+        Спут и его слуги кусают человечка, если он оказывается рядом
+        (расстояние 1). Это «ответный укус»: не требует собственного хода
+        Спут, срабатывает на шаге человечка в гроте.
+        """
+        if not self.in_cave:
+            return
+
+        player = (self.player_row, self.player_col)
+        hits = 0
+        damage = 0
+
+        for member in self.pirates:
+            if not (member.get("is_spurt") or member.get("is_minion")):
+                continue
+            if member.get("health", 1) <= 0:
+                continue
+            if manhattan((member["row"], member["col"]), player) == 1:
+                hits += 1
+                damage += self.spurt_member_damage(member)
+
+        if hits == 1:
+            self.hurt_player(damage,
+                             f"Спут кусает вас клешнёй! −{damage} здоровья.")
+        elif hits:
+            self.hurt_player(damage,
+                             f"{hits} твари Спут шипят на вас! −{damage} здоровья.")
+
+        if self.game_over:
+            self.message = (f"{SPURT_NAME} одолел человечка, кусая его клешнёй! "
+                            f"Нажмите R, чтобы начать заново.")
             self.update()
 
     def stop_walking(self):

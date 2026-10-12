@@ -28,11 +28,25 @@ from PyQt5.QtWidgets import QApplication
 import island_survival_map as game
 
 
+def get_app():
+    """Возвращает общее QApplication на весь процесс.
+
+    Qt требует ровно один QApplication на процесс: несколько экземпляров
+    не сбрасываются корректно и аварийно завершают программу при выходе
+    (segfault). Все сессии теста делят одно и то же приложение, а создаётся
+    оно только один раз — при первом обращении.
+    """
+    app = QApplication.instance()
+    if app is None:
+        app = QApplication([])
+    return app
+
+
 class Session:
     """Общая сцена теста: окно игры, счётчики проверок и отрисовка."""
 
     def __init__(self):
-        self.app = QApplication([])
+        self.app = get_app()
         self.world = game.GameWorld()
         self.player = (self.world.player_row, self.world.player_col)
 

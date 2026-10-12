@@ -753,8 +753,10 @@ def make_spurt_crew():
     return [
         {"row": 11, "col": 8, "health": SPURT_HEALTH, "is_spurt": True,
          "name": SPURT_NAME, "drops": SPURT_DROPS},
-        {"row": 11, "col": 7, "health": SPURT_MINION_HEALTH, "is_minion": True},
-        {"row": 11, "col": 9, "health": SPURT_MINION_HEALTH, "is_minion": True},
+        {"row": 11, "col": 7, "health": SPURT_MINION_HEALTH, "is_minion": True,
+         "drops": BANANA},
+        {"row": 11, "col": 9, "health": SPURT_MINION_HEALTH, "is_minion": True,
+         "drops": BANANA},
     ]
 
 CAVES = []

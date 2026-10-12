@@ -104,6 +104,10 @@ class PaintingMixin:
         # но клад в темноте блестит, а у лестницы виден свет с острова
         if self.in_cave:
             self.draw_cave_darkness(painter)
+            # Спут и его слуги рисуются поверх мрака: без этого слой тьмы
+            # накрывает их, как только они отходят дальше круга света факела,
+            # и их невозможно ни увидеть, ни побить
+            self.draw_spurt_crew(painter, origin_row, origin_col)
             self.draw_treasure_glints(painter, origin_row, origin_col)
             self.draw_cave_exit_light(painter, origin_row, origin_col)
 
@@ -499,6 +503,127 @@ class PaintingMixin:
         self.draw_health_bar(painter, cx - radius, screen_row * TILE_SIZE + 3,
                              radius * 2, 4, health, SPROUT_BOSS_HEALTH,
                              SPROUT_BOSS_HP)
+
+        painter.restore()
+
+    def draw_spurt_crew(self, painter, origin_row, origin_col):
+        """
+        Рисует команду Спута (главара и слуг) поверх слоя мрака грота.
+
+        Спут и его слуги — главные враги пещеры, и человечек обязан их
+        видеть, чтобы с ними сражаться. Поэтому их рисуют ПОСЛЕ
+        draw_cave_darkness: тогда мрак застит только карту, а не самого
+        противника, который при отходе уходит дальше круга света факела.
+        """
+        if not self.in_cave:
+            return
+
+        painter.save()
+        for member in self.pirates:
+            if not (member.get("is_spurt") or member.get("is_minion")):
+                continue
+            screen_row = member["row"] - origin_row
+            screen_col = member["col"] - origin_col
+            if not (0 <= screen_row < VIEW_ROWS
+                    and 0 <= screen_col < VIEW_COLS):
+                continue
+            if member.get("is_spurt"):
+                self.draw_spurt(painter, screen_row, screen_col,
+                                member["health"])
+            else:
+                self.draw_spurt_minion(painter, screen_row, screen_col,
+                                       member["health"])
+        painter.restore()
+
+    def draw_spurt(self, painter, screen_row, screen_col, health):
+        """
+        Рисует главаря Спута: румяно-красный кальмар с щупальцами,
+        клешнёй и полоской здоровья.
+        """
+        painter.save()
+
+        cx = screen_col * TILE_SIZE + TILE_SIZE // 2
+        cy = screen_row * TILE_SIZE + TILE_SIZE // 2
+        radius = TILE_SIZE // 2 - 4
+
+        # Щупальца — ниже туловища, за ним, поэтому рисуем их первыми
+        painter.setPen(QPen(SPURT_DARK, 3, Qt.SolidLine, Qt.RoundCap))
+        for offset in (-8, -4, 0, 4, 8):
+            painter.drawLine(QPointF(cx + offset, cy + radius - 4),
+                             QPointF(cx + offset * 1.3, cy + radius + 6))
+
+        # Румяно-красное туловище кальмара
+        painter.setPen(QPen(SPURT_DARK, 2))
+        painter.setBrush(SPURT_BODY)
+        painter.drawEllipse(QPoint(cx, cy), radius, radius)
+
+        # Огонёк на макушке — он ведь огненный
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QColor(255, 200, 80))
+        painter.drawEllipse(QPoint(cx, cy - radius), 4, 6)
+        painter.setBrush(QColor(255, 120, 60))
+        painter.drawEllipse(QPoint(cx, cy - radius + 2), 2, 4)
+
+        # Глаза
+        painter.setBrush(QColor(245, 240, 230))
+        painter.drawEllipse(QPoint(cx - 5, cy), 3, 3)
+        painter.drawEllipse(QPoint(cx + 5, cy), 3, 3)
+        painter.setBrush(QColor(20, 20, 20))
+        painter.drawEllipse(QPoint(cx - 5, cy), 1, 1)
+        painter.drawEllipse(QPoint(cx + 5, cy), 1, 1)
+
+        # Клешня, которой Спут кусает
+        painter.setPen(QPen(SPURT_DARK, 3, Qt.SolidLine, Qt.RoundCap))
+        painter.drawLine(QPointF(cx + radius - 3, cy + 3),
+                         QPointF(cx + radius + 7, cy - 2))
+        painter.drawLine(QPointF(cx + radius + 7, cy - 2),
+                         QPointF(cx + radius + 11, cy + 3))
+
+        # Полоска здоровья босса
+        self.draw_health_bar(painter, cx - radius, screen_row * TILE_SIZE + 3,
+                             radius * 2, 4, health, SPURT_HEALTH, SPURT_HP)
+
+        painter.restore()
+
+    def draw_spurt_minion(self, painter, screen_row, screen_col, health):
+        """
+        Рисует слугу Спута: мелкий кальмар поменьше босса, с теми же
+        щупальцами и полоской здоровья.
+        """
+        painter.save()
+
+        cx = screen_col * TILE_SIZE + TILE_SIZE // 2
+        cy = screen_row * TILE_SIZE + TILE_SIZE // 2
+        radius = TILE_SIZE // 2 - 7
+
+        # Щупальца
+        painter.setPen(QPen(SPURT_MINION_DARK, 2, Qt.SolidLine, Qt.RoundCap))
+        for offset in (-5, 0, 5):
+            painter.drawLine(QPointF(cx + offset, cy + radius - 3),
+                             QPointF(cx + offset * 1.3, cy + radius + 4))
+
+        # Мелкое туловище слуги
+        painter.setPen(QPen(SPURT_MINION_DARK, 2))
+        painter.setBrush(SPURT_MINION_BODY)
+        painter.drawEllipse(QPoint(cx, cy), radius, radius)
+
+        # Огонёк на макушке
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QColor(255, 200, 80))
+        painter.drawEllipse(QPoint(cx, cy - radius), 3, 4)
+
+        # Глаза
+        painter.setBrush(QColor(245, 240, 230))
+        painter.drawEllipse(QPoint(cx - 3, cy), 2, 2)
+        painter.drawEllipse(QPoint(cx + 3, cy), 2, 2)
+        painter.setBrush(QColor(20, 20, 20))
+        painter.drawEllipse(QPoint(cx - 3, cy), 1, 1)
+        painter.drawEllipse(QPoint(cx + 3, cy), 1, 1)
+
+        # Полоска здоровья слуги
+        self.draw_health_bar(painter, cx - radius, screen_row * TILE_SIZE + 3,
+                             radius * 2, 3, health,
+                             SPURT_MINION_HEALTH, SPURT_MINION_HP)
 
         painter.restore()
 
