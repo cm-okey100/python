@@ -54,13 +54,17 @@ class MovementMixin:
 
         tile = self.world[new_row][new_col]
 
-        # В пещере своя локация: тут нет ни моря, ни плота, ни пиратов,
+        # В пещере своя локация: тут нет ни моря, ни плота,
         # а лестница — это выход обратно на остров
         if self.in_cave:
             if tile == CAVE_EXIT:
                 return self.leave_cave()
             if tile not in WALKABLE:
                 return False
+            # Шаг навстречу Спут или его слуге — это удар, а не шаг,
+            # точно как на острове с обычными пиратами: бьём, а не идём
+            if self.pirate_at(new_row, new_col) is not None:
+                return self.attack(drow, dcol)
             return self.step_in_cave(new_row, new_col)
 
         # Шаг в собранный плот — человечек забирается на борт

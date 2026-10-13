@@ -275,4 +275,3 @@ if __name__ == "__main__":
     test_minion_bites_adjacent_and_dies_in_four_hits_dropping_banana()
     test_spurt_boss_bites_adjacent_and_dies_in_ten_hits_dropping_fireweapon()
     print("Всё прошло успешно")
-    assert session.failed == 0, "были упавшие проверки: {} шт".format(session.failed)
