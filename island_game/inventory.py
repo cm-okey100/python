@@ -121,8 +121,8 @@ class InventoryMixin:
 
         # Что смастерили в мастерской не из оружия: материалы, инструменты
         # и целебные снадобья
-        for item in (PLANKS, ROPE, CHARCOAL, TORCH, FISHING_ROD, NET,
-                     PADDLE, BANDAGE, MEDICINE, FIRST_AID):
+        for item in (PLANKS, ROPE, CHARCOAL, PATRON, TORCH, FLARE, FISHING_ROD,
+                     NET, PADDLE, BANDAGE, MEDICINE, FIRST_AID):
             if self.inventory.get(item, 0) > 0:
                 items.append(item)
 
@@ -158,11 +158,16 @@ class InventoryMixin:
 
         if item == LOG:
             return (f"материал: плот — {RAFT_LOGS}, сигнальный костёр — "
-                    f"{SIGNAL_FIRE_LOGS}, огонь — {COOK_LOGS}, "
-                    f"палки — мастерская (K)")
+                    f"{SIGNAL_FIRE_LOGS}, огонь — {COOK_LOGS}, а в мастерской "
+                    f"(K) — палки и всё остальное")
 
         if item == STONE:
-            return "материал: из камня мастерят оружие в мастерской (K)"
+            return ("материал: вместе с палками камень идёт на оружие и "
+                    "снасти в мастерской (K)")
+
+        if item == PATRON:
+            return ("боезапас ракетницы: стреляйте по X, пока в сумке "
+                    "есть патроны")
 
         if item in WEAPON_DAMAGE:
             if item == self.weapon_name():
@@ -302,6 +307,12 @@ class InventoryMixin:
 
         if item in CRAFT_HEAL:
             return self.use_medicine(item)
+
+        if item == FLARE:
+            self.finish_game("Спасатели увидели сигнальный факел и забрали "
+                             "человечка с острова! R — сыграть снова.",
+                             won=True, reason=WIN_FLARE)
+            return True
 
         if item in CRAFT_HINT:
             self.set_message(CRAFT_HINT[item])

@@ -97,6 +97,12 @@ class GameWorld(
         self.cook_timer.setInterval(COOK_TIME_MS)
         self.cook_timer.timeout.connect(self.finish_cooking)
 
+        # Анимация пули: летит клетка за клеткой, урон наносится в конце
+        self.bullets = []
+        self.bullet_timer = QTimer(self)
+        self.bullet_timer.setInterval(BULLET_DELAY_MS)
+        self.bullet_timer.timeout.connect(self.on_bullet_tick)
+
         # Расставляет предметы, пиратов и человечка на стартовые позиции
         self.reset_game()
 
@@ -162,6 +168,8 @@ class GameWorld(
         self.attack_ready = True
         self.attack_timer.stop()
         self.cook_timer.stop()      # котелок снимают с огня
+        self.bullets = []           # все пули в полёте исчезают
+        self.bullet_timer.stop()
 
         self.steps = 0
         self.move_dx = 0

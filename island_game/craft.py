@@ -58,9 +58,20 @@ class CraftMixin:
                 f"{ingredients_text(recipe['ingredients'])}")
 
     def recipe_effect_text(self, recipe):
-        """Что даёт готовый предмет: урон, если это оружие."""
-        damage = WEAPON_DAMAGE.get(recipe["item"])
-        return f"урон {damage}" if damage else ""
+        """Коротко, что даёт готовый предмет: урон, лечение или роль."""
+        item = recipe["item"]
+        if item in WEAPON_DAMAGE:
+            return f"урон {WEAPON_DAMAGE[item]}"
+        if item in CRAFT_HEAL:
+            return f"лечит +{CRAFT_HEAL[item]} здоровья"
+        hint = CRAFT_HINT.get(item, "")
+        if "— " in hint:
+            hint = hint.split("— ", 1)[1]
+        return hint
+
+    def recipe_group(self, recipe):
+        """Полка мастерской для рецепта: оружие, материалы, инструменты…"""
+        return craft_group(recipe["item"])
 
     # -----------------------------------------------------------------
     # Открытие, закрытие и выбор рецепта

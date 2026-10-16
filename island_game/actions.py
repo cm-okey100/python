@@ -84,28 +84,34 @@ class ActionMixin:
 
         return self.chop_rock(row, col, rock_strength)
 
-    def hit_pirate(self, pirate, row, col):
+    def hit_pirate(self, pirate, row, col, damage=None, label=None):
         """
         Бьёт врага: отнимает здоровье, а когда оно кончится — убирает
         его с карты и оставляет на его месте добычу.
 
         Обычный пират оставляет банан, статичный босс (Корешок) — саблю,
         главарь Спут — огнестрельное оружие, а его слуги просто падают.
+
+        damage — урон удара (по умолчанию — оружие из инвентаря или кулаки),
+        label — подпись атаки в сообщении (по умолчанию «Удар (оружие)»).
         """
-        damage = self.attack_damage()
+        if damage is None:
+            damage = self.attack_damage()
+        if label is None:
+            label = f"Удар ({self.weapon_name()})"
         pirate["health"] -= damage
 
         if pirate.get("is_boss"):
             # Победа над статичным боссом (Корешок) выдаёт его добычу
-            return self.hit_boss(pirate, row, col, damage)
+            return self.hit_boss(pirate, row, col, damage, label)
 
         if pirate.get("is_spurt"):
             # Победа над главарём Спут отдаёт его огнестрельное оружие
-            return self.kill_spurt(pirate, row, col, damage)
+            return self.kill_spurt(pirate, row, col, damage, label)
 
         if pirate.get("is_minion"):
             # Слуга Спут падает без особой добычи
-            return self.kill_minion(pirate, row, col, damage)
+            return self.kill_minion(pirate, row, col, damage, label)
 
         if pirate["health"] <= 0:
             self.pirates = [other for other in self.pirates if other is not pirate]
@@ -121,13 +127,13 @@ class ActionMixin:
                 self.set_message("Все пираты повержены! "
                                  "Теперь можно спокойно собирать бананы.")
         else:
-            self.set_message(f"Удар ({self.weapon_name()}): −{damage} здоровья. "
+            self.set_message(f"{label}: −{damage} здоровья. "
                              f"У пирата осталось {pirate['health']}.")
 
         self.update()
         return True
 
-    def hit_boss(self, boss, row, col, damage):
+    def hit_boss(self, boss, row, col, damage, label):
         """
         Побеждает статичного босса грота. Пока он жив, стоит на месте и
         хлещёт по лицу; победив его, на его клетке появляется добыча.
@@ -141,13 +147,13 @@ class ActionMixin:
                              f"выпадает {reward} — шагните на эту клетку, "
                              f"чтобы подобрать.")
         else:
-            self.set_message(f"Удар ({self.weapon_name()}): −{damage} здоровья. "
+            self.set_message(f"{label}: −{damage} здоровья. "
                              f"У {SPROUT_BOSS_NAME} осталось {boss['health']}.")
 
         self.update()
         return True
 
-    def kill_spurt(self, boss, row, col, damage):
+    def kill_spurt(self, boss, row, col, damage, label):
         """
         Побеждает главаря Спут: когда его здоровье кончится, он отступает,
         а вместе с ним сходят его слуги; на его клетке появляется добыча —
@@ -165,13 +171,13 @@ class ActionMixin:
                              f"а из-под него торчит {reward} — шагните на "
                              f"эту клетку, чтобы подобрать.")
         else:
-            self.set_message(f"Удар ({self.weapon_name()}): −{damage} здоровья. "
+            self.set_message(f"{label}: −{damage} здоровья. "
                              f"У {SPURT_NAME} осталось {boss['health']}.")
 
         self.update()
         return True
 
-    def kill_minion(self, minion, row, col, damage):
+    def kill_minion(self, minion, row, col, damage, label):
         """
         Побеждает слугу Спут: когда её здоровье кончится, она падает,
         а на её клетке появляется добыча (по умолчанию — банан).
@@ -185,11 +191,110 @@ class ActionMixin:
             self.set_message("Слуга Спут упокоилась. На её месте лежит "
                              f"{reward}.")
         else:
-            self.set_message(f"Удар ({self.weapon_name()}): −{damage} здоровья. "
+            self.set_message(f"{label}: −{damage} здоровья. "
                              f"У слуги осталось {minion['health']}.")
 
         self.update()
         return True
+
+    # -----------------------------------------------------------------
+    # Дальнобойный выстрел ракетницей (патроны, клавиша X)
+    # -----------------------------------------------------------------
+    def line_of_sight(self):
+        """
+        Ищет ближайшего пирата на линии огня вдоль взгляда в пределах
+        FIRE_RANGE клеток от человечка.
+
+        Идём клетка за клеткой в направлении self.facing. Встреченный
+        пират — цель; непроходимая клетка (дерево, камень, вода) гасит
+        выстрел раньше. Возвращаем (пират, (row, col)) или None.
+        """
+        drow, dcol = self.facing
+        row = self.player_row
+        col = self.player_col
+        for _ in range(FIRE_RANGE):
+            row += drow
+            col += dcol
+            if not map_inside(self.world, row, col):
+                return None
+            pirate = self.pirate_at(row, col)
+            if pirate is not None:
+                return pirate, (row, col)
+            if self.world[row][col] not in WALKABLE:
+                return None
+        return None
+
+    def fire(self):
+        """
+        Выстреливает ракетницей (клавиша X) в сторону, куда смотрит
+        человечек: тратит один патрон и пускает пулю в ближайшего пирата
+        на линии огня в пределах FIRE_RANGE. Урон наносится, когда пуля
+        долетит до цели (см. on_bullet_tick).
+        """
+        if self.game_over:
+            return False
+
+        if self.inventory.get(PATRON, 0) <= 0:
+            self.set_message("Патроны кончились — сделайте их в мастерской "
+                             "(K) из угля и камня.")
+            return False
+
+        target = self.line_of_sight()
+        if target is None:
+            self.set_message("Впереди никого нет — выстрел ушёл в пустоту.")
+            return False
+
+        pirate, (row, col) = target
+        self.inventory[PATRON] -= 1
+
+        # Создаём пулю: стартуем из клетки игрока, летим к цели
+        bullet = {
+            "row": float(self.player_row),
+            "col": float(self.player_col),
+            "target_row": row,
+            "target_col": col,
+            "pirate": pirate,
+        }
+        self.bullets.append(bullet)
+
+        self.set_message("Выстрел! Патрон израсходован.")
+        self.attack_ready = False
+        self.attack_timer.start()
+        self.bullet_timer.start()
+        self.update()
+        return True
+
+    def on_bullet_tick(self):
+        """
+        Продвигает каждую пулю на BULLET_STEP клеток к цели.
+        Когда пуля достигает целевой клетки — наносит урон пирату
+        и удаляет пулю из списка. Таймер останавливается,
+        когда все пули долетели.
+        """
+        still_flying = []
+        for b in self.bullets:
+            dr = b["target_row"] - b["row"]
+            dc = b["target_col"] - b["col"]
+            dist = (dr * dr + dc * dc) ** 0.5
+
+            if dist <= BULLET_STEP:
+                # Пуля достигла цели — наносим урон, если пират ещё жив
+                b["row"] = float(b["target_row"])
+                b["col"] = float(b["target_col"])
+                if b["pirate"] in self.pirates:
+                    self.hit_pirate(b["pirate"], b["target_row"],
+                                   b["target_col"], damage=PATRON_DAMAGE,
+                                   label="Выстрел (ракетница)")
+            else:
+                # Продвигаем пулю на один шаг в сторону цели
+                b["row"] += dr / dist * BULLET_STEP
+                b["col"] += dc / dist * BULLET_STEP
+                still_flying.append(b)
+
+        self.bullets = still_flying
+        if not self.bullets:
+            self.bullet_timer.stop()
+        self.update()
 
     def chop_tree(self, row, col, strength):
         """

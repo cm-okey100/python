@@ -100,6 +100,10 @@ class PaintingMixin:
                          self.player_row - origin_row,
                          self.player_col - origin_col)
 
+        # Пули в полёте (анимация ракетницы)
+        if self.bullets:
+            self.draw_bullets(painter, origin_row, origin_col)
+
         # В пещере темно: видно только то, что освещает факел человечка,
         # но клад в темноте блестит, а у лестницы виден свет с острова
         if self.in_cave:
@@ -435,6 +439,29 @@ class PaintingMixin:
         painter.setBrush(COLOR_MESSAGE)
         painter.drawPolygon(QPolygonF([tip, base + side, base - side]))
 
+        painter.restore()
+
+    def draw_bullets(self, painter, origin_row, origin_col):
+        """
+        Рисует каждую активную пулю как яркое ядро с мягким свечением.
+        Позиция хранится в клеточных координатах (float), конвертируем
+        в пиксели относительно текущей камеры (origin_row/origin_col).
+        """
+        painter.save()
+        for b in self.bullets:
+            # Клеточные координаты пули → пиксели экрана
+            sx = (b["col"] - origin_col) * TILE_SIZE + TILE_SIZE // 2
+            sy = (b["row"] - origin_row) * TILE_SIZE + TILE_SIZE // 2
+            center = QPointF(sx, sy)
+
+            # Внешнее свечение (полупрозрачное, чуть крупнее ядра)
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(BULLET_GLOW)
+            painter.drawEllipse(center, 9, 9)
+
+            # Яркое ядро пули
+            painter.setBrush(BULLET_COLOR)
+            painter.drawEllipse(center, 4, 4)
         painter.restore()
 
     def draw_pirate(self, painter, screen_row, screen_col, health):
@@ -1172,6 +1199,71 @@ class PaintingMixin:
             painter.drawLine(QPointF(point.x() + half * 0.4, point.y()),
                              QPointF(point.x() + half * 0.65, point.y()))
 
+        elif weapon == FIREWEAPON:
+            # Ракетница — ложа, ствол, затвор и прицел, спуск,
+            # ракета в дульном срезе и лёгкая дульная вспышка
+            grip = between(0.32)
+
+            # деревянная ложа у рукоятки
+            painter.setPen(QPen(WOOD_COLOR, thick * 1.2, Qt.SolidLine,
+                                Qt.RoundCap))
+            painter.drawLine(handle, grip)
+
+            # ствол — толстая стальная труба
+            painter.setPen(QPen(STEEL_COLOR, thick * 1.15, Qt.SolidLine,
+                                Qt.RoundCap))
+            painter.drawLine(grip, point)
+
+            # затворная ручка / окно на верхней стороне ствола
+            bolt = between(0.58)
+            painter.setPen(QPen(QColor(150, 156, 168), max(1.5, size / 12.0),
+                                Qt.SolidLine, Qt.RoundCap))
+            painter.drawLine(bolt, QPointF(bolt.x() - half * 0.14,
+                                           bolt.y() - half * 0.18))
+
+            # передняя мушка у дульного среза
+            front = between(0.86)
+            painter.setPen(QPen(STEEL_COLOR, thick * 0.55, Qt.SolidLine,
+                                Qt.RoundCap))
+            painter.drawLine(front, QPointF(front.x() - half * 0.10,
+                                            front.y() - half * 0.24))
+
+            # спусковая рукоятка у ложи (нижняя сторона)
+            painter.setPen(QPen(WOOD_COLOR, thick * 0.8, Qt.SolidLine,
+                                Qt.RoundCap))
+            painter.drawLine(grip, QPointF(grip.x() + half * 0.16,
+                                           grip.y() + half * 0.22))
+
+            # ракета, выглядывающая из ствола: корпус, наконечник и киль
+            tip = QPointF(point.x() + half * 0.42, point.y() - half * 0.34)
+            painter.setPen(QPen(QColor(210, 214, 222), thick * 0.8,
+                                Qt.SolidLine, Qt.RoundCap))
+            painter.drawLine(point, tip)
+            painter.setPen(QPen(STEEL_COLOR, thick * 0.5, Qt.SolidLine,
+                                Qt.RoundCap))
+            painter.drawLine(tip, QPointF(tip.x() + half * 0.16,
+                                          tip.y() + half * 0.22))
+            painter.drawLine(tip, QPointF(tip.x() - half * 0.02,
+                                          tip.y() + half * 0.30))
+
+            # дульная вспышка — огненный ореол и искры у среза
+            r = half * 0.45
+            g = QRadialGradient(tip.x(), tip.y(), r)
+            g.setColorAt(0.0, QColor(255, 245, 200))
+            g.setColorAt(0.55, FIRE_COLOR)
+            g.setColorAt(1.0, QColor(200, 80, 30, 0))
+            painter.setBrush(g)
+            painter.setPen(Qt.NoPen)
+            painter.drawEllipse(QRectF(tip.x() - r, tip.y() - r, 2 * r, 2 * r))
+            for dx, dy in ((0.70, -0.20), (0.20, -0.75),
+                           (0.60, 0.50), (-0.50, -0.30)):
+                painter.setPen(QPen(QColor(160, 80, 30),
+                                    max(1.0, size / 12.0),
+                                    Qt.SolidLine, Qt.RoundCap))
+                painter.drawLine(QPointF(tip.x(), tip.y()),
+                                 QPointF(tip.x() + dx * half,
+                                         tip.y() + dy * half))
+
         painter.restore()
 
     def draw_inventory_icon(self, painter, item, cx, cy, size):
@@ -1195,6 +1287,8 @@ class PaintingMixin:
             self.draw_rope(painter, cx, cy, size)
         elif item == CHARCOAL:
             self.draw_charcoal(painter, cx, cy, size)
+        elif item == PATRON:
+            self.draw_patron(painter, cx, cy, size)
         elif item == TORCH:
             self.draw_torch(painter, cx, cy, size)
         elif item == FISHING_ROD:
@@ -1205,12 +1299,41 @@ class PaintingMixin:
             self.draw_paddle(painter, cx, cy, size)
         elif item == BANDAGE:
             self.draw_bandage(painter, cx, cy, size)
+        elif item == FLARE:
+            self.draw_flare(painter, cx, cy, size)
         elif item in CRAFT_HEAL:
             self.draw_medicine(painter, cx, cy, size, item)
         elif item in WEAPON_DAMAGE:
             self.draw_weapon(painter, cx, cy, size, item)
         elif item in DISH_HEAL:
             self.draw_dish(painter, cx, cy, size, item)
+
+    def draw_flare(self, painter, cx, cy, size):
+        """Сигнальный факел: палка с ярким огнём и искрами."""
+        painter.save()
+
+        # палка
+        painter.setPen(QPen(QColor(150, 110, 70), max(1.0, size / 9.0)))
+        painter.drawLine(QPointF(cx, cy + size * 0.5),
+                         QPointF(cx, cy - size * 0.1))
+
+        # пламя
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QColor(230, 120, 40))
+        painter.drawEllipse(QRectF(cx - size * 0.22, cy - size * 0.45,
+                                   size * 0.44, size * 0.5))
+        painter.setBrush(QColor(250, 210, 90))
+        painter.drawEllipse(QRectF(cx - size * 0.12, cy - size * 0.33,
+                                   size * 0.24, size * 0.3))
+
+        # искры
+        painter.setPen(QPen(QColor(255, 220, 120), max(1.0, size / 18.0)))
+        for dx, dy in ((-0.3, -0.42), (0.3, -0.46), (0.0, -0.58)):
+            painter.drawLine(QPointF(cx + dx * size, cy + dy * size),
+                             QPointF(cx + (dx + 0.05) * size,
+                                     cy + (dy - 0.09) * size))
+
+        painter.restore()
 
     def draw_log(self, painter, cx, cy, size):
         """
@@ -1309,6 +1432,65 @@ class PaintingMixin:
 
         painter.restore()
 
+    def draw_patron(self, painter, cx, cy, size):
+        """
+        Рисует патрон — боезапас ракетницы: латунная гильза с пулей.
+
+        Мастерят из угля (порох) и камня (гильза) в мастерской (K);
+        каждый патрон тратится на один выстрел (клавиша X).
+        (cx, cy) — центр иконки, size — её размер в пикселях.
+        """
+        painter.save()
+
+        half_w = size * 0.18
+        case_top = cy - size * 0.02
+        case_bottom = cy + size * 0.46
+
+        # Гильза — латунный ствол
+        painter.setPen(QPen(QColor(150, 112, 34), max(1.0, size / 16.0)))
+        painter.setBrush(QColor(214, 178, 90))
+        painter.drawRoundedRect(
+            QRectF(cx - half_w, case_top, half_w * 2,
+                   case_bottom - case_top),
+            size * 0.04, size * 0.04)
+
+        # Блик по гильзе
+        painter.setPen(QPen(QColor(240, 220, 150), max(1.0, size / 22.0)))
+        painter.drawLine(QPointF(cx - half_w * 0.45, case_top + size * 0.06),
+                         QPointF(cx - half_w * 0.45,
+                                 case_bottom - size * 0.12))
+
+        # Ободок у основания гильзы (флюсер)
+        painter.setPen(QPen(QColor(150, 112, 34), max(1.0, size / 18.0)))
+        painter.setBrush(QColor(190, 152, 66))
+        painter.drawRect(QRectF(cx - half_w - size * 0.05,
+                                case_bottom - size * 0.14,
+                                half_w * 2 + size * 0.1, size * 0.14))
+
+        # Пуля: цилиндрическая шейка и заострённый наконечник (огива)
+        cyl_top = case_top - size * 0.16
+        tip_y = case_top - size * 0.46
+        bullet = QPainterPath()
+        bullet.moveTo(QPointF(cx - half_w, case_top))
+        bullet.lineTo(QPointF(cx - half_w, cyl_top))
+        bullet.quadTo(QPointF(cx - half_w * 0.5, cyl_top - size * 0.2),
+                      QPointF(cx, tip_y))
+        bullet.quadTo(QPointF(cx + half_w * 0.5, cyl_top - size * 0.2),
+                      QPointF(cx + half_w, cyl_top))
+        bullet.lineTo(QPointF(cx + half_w, case_top))
+        bullet.closeSubpath()
+
+        painter.setPen(QPen(QColor(150, 100, 55), max(1.0, size / 16.0)))
+        painter.setBrush(QColor(210, 150, 95))
+        painter.drawPath(bullet)
+
+        # Блик на пуле
+        painter.setPen(QPen(QColor(245, 210, 170), max(1.0, size / 22.0)))
+        painter.drawLine(QPointF(cx - half_w * 0.4, cyl_top + size * 0.02),
+                         QPointF(cx - half_w * 0.4, case_top - size * 0.05))
+
+        painter.restore()
+
     def draw_torch(self, painter, cx, cy, size):
         """Рисует факел — палка с горящим огоньком на конце."""
         painter.save()
@@ -1322,6 +1504,107 @@ class PaintingMixin:
         painter.setPen(QPen(QColor(180, 80, 20), max(1.0, size / 14.0)))
         painter.drawEllipse(QRectF(cx + size * 0.02, cy - size * 0.45,
                                    size * 0.4, size * 0.45))
+
+        painter.restore()
+
+    def draw_net(self, painter, cx, cy, size):
+        """Рисует рыболовную сеть — квадратную петлю с клетками."""
+        painter.save()
+
+        half = size / 2.0
+        step = half / 2.0
+        painter.setPen(QPen(QColor(196, 164, 96), max(1.0, size / 14.0)))
+        for i in (-1, 0, 1):
+            painter.drawLine(QPointF(cx + i * step, cy - half),
+                             QPointF(cx + i * step, cy + half))
+            painter.drawLine(QPointF(cx - half, cy + i * step),
+                             QPointF(cx + half, cy + i * step))
+
+        painter.setBrush(Qt.NoBrush)
+        painter.setPen(QPen(QColor(150, 118, 66), max(1.5, size / 9.0)))
+        painter.drawRect(QRectF(cx - half, cy - half, size, size))
+
+        painter.restore()
+
+    def draw_paddle(self, painter, cx, cy, size):
+        """Рисует весло — длинное древко и лопатку на конце."""
+        painter.save()
+
+        handle = QPointF(cx - size * 0.35, cy - size * 0.4)
+        tip = QPointF(cx + size * 0.3, cy + size * 0.3)
+        painter.setPen(QPen(WOOD_COLOR, max(2.0, size / 8.0), Qt.SolidLine,
+                            Qt.RoundCap))
+        painter.drawLine(handle, tip)
+
+        blade = QPolygonF([
+            QPointF(cx + size * 0.15, cy + size * 0.2),
+            QPointF(cx + size * 0.45, cy + size * 0.35),
+            QPointF(cx + size * 0.45, cy + size * 0.55),
+            QPointF(cx + size * 0.15, cy + size * 0.5),
+        ])
+        painter.setBrush(QColor(170, 124, 72))
+        painter.setPen(QPen(QColor(110, 80, 44), max(1.0, size / 14.0)))
+        painter.drawPolygon(blade)
+
+        painter.restore()
+
+    def draw_bandage(self, painter, cx, cy, size):
+        """Рисует бинт — белую перевязку с красным крестом."""
+        painter.save()
+
+        painter.setBrush(QColor(238, 238, 232))
+        painter.setPen(QPen(QColor(170, 170, 168), max(1.0, size / 12.0)))
+        painter.drawRect(QRectF(cx - size * 0.4, cy - size * 0.3,
+                                size * 0.8, size * 0.6))
+
+        painter.setPen(QPen(QColor(190, 60, 50), max(2.0, size / 6.0),
+                            Qt.SolidLine, Qt.RoundCap))
+        painter.drawLine(QPointF(cx - size * 0.15, cy),
+                         QPointF(cx + size * 0.15, cy))
+        painter.drawLine(QPointF(cx, cy - size * 0.15),
+                         QPointF(cx, cy + size * 0.15))
+
+        painter.restore()
+
+    def draw_medicine(self, painter, cx, cy, size, item):
+        """
+        Рисует снадобье: бинт, лечебный отвар или аптечку.
+
+        Бинт — собственная иконка, остальные — флакон/аптечка с крестом,
+        чтобы было видно, что предмет лечит (клавиша E).
+        """
+        if item == BANDAGE:
+            self.draw_bandage(painter, cx, cy, size)
+            return
+
+        painter.save()
+
+        half = size / 2.0
+        cross = QColor(190, 60, 50)
+        thick = max(1.5, size / 12.0)
+
+        if item == FIRST_AID:
+            # Аптечка — жёлтый чемоданчик с крестом
+            painter.setBrush(QColor(232, 216, 120))
+            painter.setPen(QPen(QColor(140, 124, 60), thick))
+            painter.drawRect(QRectF(cx - half * 0.85, cy - half * 0.55,
+                                    size * 0.85, size * 0.75))
+            painter.setPen(QPen(cross, max(2.0, size / 7.0), Qt.SolidLine,
+                                Qt.RoundCap))
+        else:
+            # Отвар — флакон с тёмным содержимым
+            painter.setBrush(QColor(120, 90, 60))
+            painter.setPen(QPen(QColor(70, 52, 34), thick))
+            painter.drawRect(QRectF(cx - half * 0.45, cy - half * 0.15,
+                                    size * 0.45, half * 0.9))
+            painter.setPen(QPen(QColor(120, 96, 56), max(1.5, size / 10.0)))
+            painter.drawLine(QPointF(cx, cy - half * 0.55),
+                             QPointF(cx, cy - half * 0.15))
+
+        painter.drawLine(QPointF(cx - half * 0.3, cy + half * 0.1),
+                         QPointF(cx + half * 0.3, cy + half * 0.1))
+        painter.drawLine(QPointF(cx, cy - half * 0.1),
+                         QPointF(cx, cy + half * 0.3))
 
         painter.restore()
 
@@ -1539,12 +1822,25 @@ class PaintingMixin:
         selected = self.craft_index % len(CRAFT_RECIPES)
         top = 100
         row_h = 30
-        capacity = max(1, (VIEW_ROWS * TILE_SIZE - top - row_h) // row_h)
+        header_h = 20
+        # Окошко списка: от заголовка до подсказки внизу, с запасом на
+        # строку «полки» — иначе список не прокручивается и уходит за окно
+        bottom = VIEW_ROWS * TILE_SIZE - 40
+        capacity = max(1, (bottom - top) // row_h - 1)
         first = self.list_window(selected, len(CRAFT_RECIPES), capacity)
+
+        y = top
+        prev_group = None
 
         for index, recipe in enumerate(CRAFT_RECIPES[first:first + capacity],
                                       start=first):
-            y = top + (index - first) * row_h
+            group = self.recipe_group(recipe)
+            if group != prev_group:
+                painter.setPen(QPen(COLOR_TITLE))
+                painter.setFont(QFont("DejaVu Sans", 9, QFont.Bold))
+                painter.drawText(QPoint(30, y - 4), (group or "прочее").upper())
+                y += header_h
+                prev_group = group
             ready = self.can_craft(recipe)
 
             if index == selected:
@@ -1569,6 +1865,8 @@ class PaintingMixin:
                 painter.drawText(QPoint(430, y),
                                  f"можно смастерить ({effect})" if effect
                                  else "можно смастерить")
+
+            y += row_h
 
         self.draw_scroll_marks(painter, first, capacity, len(CRAFT_RECIPES))
 
