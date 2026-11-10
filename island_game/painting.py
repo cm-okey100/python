@@ -1264,6 +1264,50 @@ class PaintingMixin:
                                  QPointF(tip.x() + dx * half,
                                          tip.y() + dy * half))
 
+        elif weapon == AUTOMATIC:
+            # Автомат — ракетница на прикладе из досок: ствол, магазин
+            # под ним и короткая дульная вспышка очереди
+            grip = between(0.3)
+
+            # деревянный приклад у рукоятки
+            painter.setPen(QPen(WOOD_COLOR, thick * 1.2, Qt.SolidLine,
+                                Qt.RoundCap))
+            painter.drawLine(handle, grip)
+
+            # ствол — тонкая длинная труба
+            painter.setPen(QPen(STEEL_COLOR, thick * 0.9, Qt.SolidLine,
+                                Qt.RoundCap))
+            painter.drawLine(grip, point)
+
+            # магазин — короб с патронами под стволом
+            mag = between(0.55)
+            painter.setPen(QPen(QColor(150, 156, 168), max(1.5, size / 12.0),
+                                Qt.SolidLine, Qt.RoundCap))
+            painter.drawLine(mag, QPointF(mag.x() - half * 0.05,
+                                          mag.y() + half * 0.34))
+            painter.drawLine(QPointF(mag.x() - half * 0.05,
+                                     mag.y() + half * 0.34),
+                             QPointF(mag.x() + half * 0.16,
+                                     mag.y() + half * 0.32))
+
+            # мушка у дульного среза
+            front = between(0.86)
+            painter.setPen(QPen(STEEL_COLOR, thick * 0.55, Qt.SolidLine,
+                                Qt.RoundCap))
+            painter.drawLine(front, QPointF(front.x() - half * 0.10,
+                                            front.y() - half * 0.24))
+
+            # дульная вспышка — короткий огненный ореол у среза
+            r = half * 0.3
+            g = QRadialGradient(point.x(), point.y(), r)
+            g.setColorAt(0.0, QColor(255, 245, 200))
+            g.setColorAt(0.55, FIRE_COLOR)
+            g.setColorAt(1.0, QColor(200, 80, 30, 0))
+            painter.setBrush(g)
+            painter.setPen(Qt.NoPen)
+            painter.drawEllipse(QRectF(point.x() - r, point.y() - r,
+                                       2 * r, 2 * r))
+
         painter.restore()
 
     def draw_inventory_icon(self, painter, item, cx, cy, size):

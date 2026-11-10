@@ -39,9 +39,10 @@ import traceback
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from tests import (part_bag, part_build, part_cave, part_combat, part_craft,
-                   part_draw_map, part_flare, part_food, part_grow, part_hotbar,
-                   part_journey, part_start)
+from tests import (part_automatic, part_bag, part_build, part_cave,
+                   part_combat, part_craft, part_draw_map, part_flare,
+                   part_food, part_grow, part_hotbar, part_journey,
+                   part_start)
 from tests.harness import Session
 
 # Разделы идут строго по порядку: они передают состояние друг другу.
@@ -58,6 +59,7 @@ SECTIONS = (
     part_grow,       # 27: автогенерация островов и пещер и рост карты
     part_craft,      # 28: мастерская — добыча камня и крафт оружия (K)
     part_flare,      # 29: сигнальный факел — победа и иконка (FLARE)
+    part_automatic,  # 30: автомат на основе ракетницы — очередь и крафт
 )
 
 

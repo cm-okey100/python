@@ -170,6 +170,14 @@ class InventoryMixin:
                     "есть патроны")
 
         if item in WEAPON_DAMAGE:
+            if item == FIREWEAPON:
+                return (f"ствол: выстрел по X на {FIRE_RANGE} клеток — "
+                        f"{PATRON_DAMAGE} урона за патрон, а в мастерской "
+                        f"(K) из него выходит автомат")
+            if item == AUTOMATIC:
+                return (f"ствол: по X стреляет очередями по {AUTOMATIC_BURST} "
+                        f"патрона (по {AUTOMATIC_SHOT_DAMAGE} урона) на "
+                        f"{AUTOMATIC_RANGE} клеток")
             if item == self.weapon_name():
                 hint = f"оружие в руках: урон {WEAPON_DAMAGE[item]}"
             else:

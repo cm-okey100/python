@@ -200,10 +200,21 @@ class ActionMixin:
     # -----------------------------------------------------------------
     # Дальнобойный выстрел ракетницей (патроны, клавиша X)
     # -----------------------------------------------------------------
+    def fire_range(self):
+        """
+        Дальность выстрела в клетках вдоль взгляда.
+
+        Ракетница бьёт на FIRE_RANGE клеток, а у автомата длинный
+        ствол — он достаёт до цели на AUTOMATIC_RANGE клеток.
+        """
+        if self.inventory.get(AUTOMATIC, 0) > 0:
+            return AUTOMATIC_RANGE
+        return FIRE_RANGE
+
     def line_of_sight(self):
         """
         Ищет ближайшего пирата на линии огня вдоль взгляда в пределах
-        FIRE_RANGE клеток от человечка.
+        дальности выстрела (см. fire_range) от человечка.
 
         Идём клетка за клеткой в направлении self.facing. Встреченный
         пират — цель; непроходимая клетка (дерево, камень, вода) гасит
@@ -212,7 +223,7 @@ class ActionMixin:
         drow, dcol = self.facing
         row = self.player_row
         col = self.player_col
-        for _ in range(FIRE_RANGE):
+        for _ in range(self.fire_range()):
             row += drow
             col += dcol
             if not map_inside(self.world, row, col):
@@ -228,8 +239,12 @@ class ActionMixin:
         """
         Выстреливает ракетницей (клавиша X) в сторону, куда смотрит
         человечек: тратит один патрон и пускает пулю в ближайшего пирата
-        на линии огня в пределах FIRE_RANGE. Урон наносится, когда пуля
-        долетит до цели (см. on_bullet_tick).
+        на линии огня в пределах дальности выстрела (см. fire_range).
+        Урон наносится, когда пуля долетит до цели (см. on_bullet_tick).
+
+        С автоматом в сумке выстрел превращается в очередь: ствол тратит
+        до AUTOMATIC_BURST патронов и выпускает пулю за пулей — каждая
+        слабее одиночного выстрела ракетницы, но бьёт чаще.
         """
         if self.game_over:
             return False
@@ -245,19 +260,39 @@ class ActionMixin:
             return False
 
         pirate, (row, col) = target
-        self.inventory[PATRON] -= 1
 
-        # Создаём пулю: стартуем из клетки игрока, летим к цели
-        bullet = {
-            "row": float(self.player_row),
-            "col": float(self.player_col),
-            "target_row": row,
-            "target_col": col,
-            "pirate": pirate,
-        }
-        self.bullets.append(bullet)
+        if self.inventory.get(AUTOMATIC, 0) > 0:
+            # Очередь из автомата: тратим до AUTOMATIC_BURST патронов,
+            # а если патронов меньше — стреляем короткой очередью
+            shots = min(AUTOMATIC_BURST, self.inventory[PATRON])
+            shot_damage = AUTOMATIC_SHOT_DAMAGE
+            label = f"Выстрел ({AUTOMATIC})"
+        else:
+            shots = 1
+            shot_damage = PATRON_DAMAGE
+            label = f"Выстрел ({FIREWEAPON})"
 
-        self.set_message("Выстрел! Патрон израсходован.")
+        self.inventory[PATRON] -= shots
+
+        # Создаём пули: очередь вылетает пуля за пулей, поэтому у каждой
+        # следующей — задержка в несколько тиков анимации
+        for index in range(shots):
+            bullet = {
+                "row": float(self.player_row),
+                "col": float(self.player_col),
+                "target_row": row,
+                "target_col": col,
+                "pirate": pirate,
+                "damage": shot_damage,
+                "label": label,
+                "delay": index * AUTOMATIC_BURST_TICKS,
+            }
+            self.bullets.append(bullet)
+
+        if shots > 1:
+            self.set_message(f"Очередь! Потрачено {shots} {patron_word(shots)}.")
+        else:
+            self.set_message("Выстрел! Патрон израсходован.")
         self.attack_ready = False
         self.attack_timer.start()
         self.bullet_timer.start()
@@ -267,12 +302,20 @@ class ActionMixin:
     def on_bullet_tick(self):
         """
         Продвигает каждую пулю на BULLET_STEP клеток к цели.
-        Когда пуля достигает целевой клетки — наносит урон пирату
-        и удаляет пулю из списка. Таймер останавливается,
+
+        Пули очереди ждут свою задержку (delay тиков), поэтому вылетают
+        одна за другой. Когда пуля достигает целевой клетки — наносит
+        урон пирату и удаляется из списка. Таймер останавливается,
         когда все пули долетели.
         """
         still_flying = []
         for b in self.bullets:
+            if b.get("delay", 0) > 0:
+                # Пуля очереди ещё не вылетела — ждём свой тик
+                b["delay"] -= 1
+                still_flying.append(b)
+                continue
+
             dr = b["target_row"] - b["row"]
             dc = b["target_col"] - b["col"]
             dist = (dr * dr + dc * dc) ** 0.5
@@ -283,8 +326,8 @@ class ActionMixin:
                 b["col"] = float(b["target_col"])
                 if b["pirate"] in self.pirates:
                     self.hit_pirate(b["pirate"], b["target_row"],
-                                   b["target_col"], damage=PATRON_DAMAGE,
-                                   label="Выстрел (ракетница)")
+                                    b["target_col"], damage=b["damage"],
+                                    label=b["label"])
             else:
                 # Продвигаем пулю на один шаг в сторону цели
                 b["row"] += dr / dist * BULLET_STEP
