@@ -170,10 +170,13 @@ def run(session):
     world.pirates = [pirate]
 
     world.inventory = {game.FIREWEAPON: 1, game.PATRON: 1}
-    session.check("ракетница до дальней цели не достаёт",
-                  world.fire() is False)
-    session.check("патрон за сорванный выстрел не тратится",
-                  world.inventory.get(game.PATRON, 0) == 1)
+    session.check("ракетница стреляет и на дальнюю цель",
+                  world.fire() is True)
+    _fly_all_bullets(world)
+    session.check("пуля ракетницы гаснет раньше цели",
+                  pirate["health"] == 100)
+    session.check("патрон за дальний выстрел потрачен",
+                  world.inventory.get(game.PATRON, 0) == 0)
 
     world.inventory = {game.AUTOMATIC: 1, game.PATRON: 1}
     session.check("автомат достаёт до дальней цели",

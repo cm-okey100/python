@@ -104,16 +104,24 @@ def main():
     ok(pirate["health"] == 10, "враг не пострадал (10)")
     ok("Патроны" in g.message, f"сообщение про отсутствие патронов: {g.message!r}")
 
-    # --- Сценарий 4: цель не по курсу — выстрел в пустоту --------------------
-    print("Сценарий 4: выстрел мимо цели")
+    # --- Сценарий 4: цели нет — пуля летит и гаснет в море -------------------
+    print("Сценарий 4: выстрел без цели")
     g.inventory = {PATRON: 1}
     g.facing = EAST
     g.pirates = []
-    assert g.fire() is False
-    ok(g.inventory.get(PATRON, 0) == 1, "ракетница не потрачена (мимо)")
-    ok("пустоту" in g.message, f"сообщение про выстрел в пустоту: {g.message!r}")
+    g.rocks = {}                # чтобы пуля не встретила скалу у берега
+    assert g.fire() is True
+    ok(g.inventory.get(PATRON, 0) == 0, "патрон потрачен (1 -> 0)")
+    ok(len(g.bullets) == 1, "пуля создана и летит")
 
-    # --- Сценарий 5: пират за преградой (водой) — выстрел гаснет ----------
+    ticks = 0
+    while g.bullets and ticks < 50:
+        g.on_bullet_tick()
+        ticks += 1
+    ok(not g.bullets, f"пуля погасла за {ticks} тиков")
+    ok("утонула" in g.message, f"пуля утонула в море: {g.message!r}")
+
+    # --- Сценарий 5: пират за преградой (водой) — пуля тонет раньше --------
     print("Сценарий 5: выстрел перекрыт водой")
     g.inventory = {PATRON: 1}
     g.facing = EAST
@@ -121,11 +129,18 @@ def main():
     g.world[r][c + 2] = SAND    # проход за водой, там пират
     pirate = {"row": r, "col": c + 2, "health": 10, "damage": 5}
     g.pirates = [pirate]
-    assert g.fire() is False
-    ok(g.inventory.get(PATRON, 0) == 1, "ракетница не потрачена (преграда)")
+    assert g.fire() is True
+    ok(g.inventory.get(PATRON, 0) == 0, "патрон потрачен (пуля улетела)")
+    ok(len(g.bullets) == 1, "пуля летит к преграде")
+
+    ticks = 0
+    while g.bullets and ticks < 50:
+        g.on_bullet_tick()
+        ticks += 1
+    ok(not g.bullets, f"пуля погасла за {ticks} тиков")
+    ok("утонула" in g.message, f"сообщение про пулю в воде: {g.message!r}")
     ok(pirate["health"] == 10, "враг за преградой не пострадал (10)")
     ok(pirate in g.pirates, "враг жив за водой")
-    ok("пустоту" in g.message, f"сообщение про гашёный выстрел: {g.message!r}")
 
     print(f"\nВсё хорошо: пройдено проверок: {checks}.")
 

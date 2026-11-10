@@ -213,12 +213,13 @@ class ActionMixin:
 
     def line_of_sight(self):
         """
-        Ищет ближайшего пирата на линии огня вдоль взгляда в пределах
-        дальности выстрела (см. fire_range) от человечка.
+        Ищет клетку, в которую попадёт выстрел, вдоль взгляда.
 
-        Идём клетка за клеткой в направлении self.facing. Встреченный
-        пират — цель; непроходимая клетка (дерево, камень, вода) гасит
-        выстрел раньше. Возвращаем (пират, (row, col)) или None.
+        Идём клетка за клеткой в направлении self.facing: встреченный
+        пират — цель, непроходимая клетка (дерево, камень, вода) — то,
+        во что упрётся пуля, а если не встретилось ничего — пуля летит
+        до предела дальности (см. fire_range) и гаснет в пустоте.
+        Возвращаем (пират или None, (row, col)) — клетку попадания.
         """
         drow, dcol = self.facing
         row = self.player_row
@@ -227,24 +228,28 @@ class ActionMixin:
             row += drow
             col += dcol
             if not map_inside(self.world, row, col):
-                return None
+                row -= drow
+                col -= dcol
+                break
             pirate = self.pirate_at(row, col)
             if pirate is not None:
                 return pirate, (row, col)
             if self.world[row][col] not in WALKABLE:
-                return None
-        return None
+                return None, (row, col)
+        return None, (row, col)
 
     def fire(self):
         """
         Выстреливает ракетницей (клавиша X) в сторону, куда смотрит
-        человечек: тратит один патрон и пускает пулю в ближайшего пирата
-        на линии огня в пределах дальности выстрела (см. fire_range).
-        Урон наносится, когда пуля долетит до цели (см. on_bullet_tick).
+        человечек: тратит патрон и пускает пулю вдоль взгляда. Пуля бьёт
+        первое, что встретится на линии огня, — пирата, дерево или скалу,
+        а в пустую клетку или в море просто улетает. Урон наносится,
+        когда пуля долетит до клетки попадания (см. on_bullet_tick).
 
         С автоматом в сумке выстрел превращается в очередь: ствол тратит
         до AUTOMATIC_BURST патронов и выпускает пулю за пулей — каждая
-        слабее одиночного выстрела ракетницы, но бьёт чаще.
+        слабее одиночного выстрела ракетницы, но бьёт чаще и достаёт
+        дальше (см. fire_range).
         """
         if self.game_over:
             return False
@@ -254,12 +259,7 @@ class ActionMixin:
                              "(K) из угля и камня.")
             return False
 
-        target = self.line_of_sight()
-        if target is None:
-            self.set_message("Впереди никого нет — выстрел ушёл в пустоту.")
-            return False
-
-        pirate, (row, col) = target
+        pirate, (row, col) = self.line_of_sight()
 
         if self.inventory.get(AUTOMATIC, 0) > 0:
             # Очередь из автомата: тратим до AUTOMATIC_BURST патронов,
@@ -321,13 +321,10 @@ class ActionMixin:
             dist = (dr * dr + dc * dc) ** 0.5
 
             if dist <= BULLET_STEP:
-                # Пуля достигла цели — наносим урон, если пират ещё жив
+                # Пуля достигла клетки попадания
                 b["row"] = float(b["target_row"])
                 b["col"] = float(b["target_col"])
-                if b["pirate"] in self.pirates:
-                    self.hit_pirate(b["pirate"], b["target_row"],
-                                    b["target_col"], damage=b["damage"],
-                                    label=b["label"])
+                self.bullet_hit(b)
             else:
                 # Продвигаем пулю на один шаг в сторону цели
                 b["row"] += dr / dist * BULLET_STEP
@@ -338,6 +335,76 @@ class ActionMixin:
         if not self.bullets:
             self.bullet_timer.stop()
         self.update()
+
+    def bullet_hit(self, bullet):
+        """
+        Пуля долетела до клетки попадания: бьёт пирата, дерево или скалу,
+        а в пустую клетку или в воду просто гаснет — патрон при этом уже
+        потрачен (см. fire).
+        """
+        pirate = bullet.get("pirate")
+        if pirate is not None and pirate in self.pirates:
+            self.hit_pirate(pirate, bullet["target_row"],
+                            bullet["target_col"], damage=bullet["damage"],
+                            label=bullet["label"])
+            return
+
+        row, col = bullet["target_row"], bullet["target_col"]
+        if (row, col) in self.trees:
+            self.shoot_tree(row, col, bullet["damage"])
+        elif (row, col) in self.rocks:
+            self.shoot_rock(row, col, bullet["damage"])
+        elif map_inside(self.world, row, col) \
+                and self.world[row][col] in (WATER, RAFT):
+            self.set_message("Пуля утонула в море.")
+
+    def shoot_tree(self, row, col, damage):
+        """
+        Пуля попадает в дерево: отнимает у него прочность, как удар,
+        и срубленное выстрелом дерево по-прежнему даёт брёвна.
+        """
+        strength = self.trees[(row, col)]
+        left = strength - damage
+
+        if left > 0:
+            self.trees[(row, col)] = left
+            self.set_message(f"Пуля в дерево: −{damage} прочности. "
+                             f"Дерево ещё стоит: осталось {left}.")
+            self.update()
+            return True
+
+        self.trees.pop((row, col), None)
+        self.world[row][col] = GRASS
+        self.inventory[LOG] = self.inventory.get(LOG, 0) + LOGS_PER_TREE
+        self.wood_collected += LOGS_PER_TREE
+        self.set_message(f"Выстрел срубил дерево! Получено {LOGS_PER_TREE} "
+                         f"{log_word(LOGS_PER_TREE)}.")
+        self.update()
+        return True
+
+    def shoot_rock(self, row, col, damage):
+        """
+        Пуля попадает в скалу: отнимает у неё прочность, как удар,
+        и расколотая выстрелом скала по-прежнему даёт камни.
+        """
+        strength = self.rocks[(row, col)]
+        left = strength - damage
+
+        if left > 0:
+            self.rocks[(row, col)] = left
+            self.set_message(f"Пуля в скалу: −{damage} прочности. "
+                             f"Скала ещё стоит: осталось {left}.")
+            self.update()
+            return True
+
+        self.rocks.pop((row, col), None)
+        self.world[row][col] = GRASS
+        self.inventory[STONE] = self.inventory.get(STONE, 0) + STONES_PER_ROCK
+        self.stone_collected += STONES_PER_ROCK
+        self.set_message(f"Выстрел расколол скалу! Получено "
+                         f"{STONES_PER_ROCK} {stone_word(STONES_PER_ROCK)}.")
+        self.update()
+        return True
 
     def chop_tree(self, row, col, strength):
         """
