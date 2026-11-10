@@ -14,7 +14,7 @@ Qt — без этого меню вернулось бы только в жив
 """
 
 from PyQt5.QtCore import QEvent, Qt
-from PyQt5.QtGui import QKeyEvent
+from PyQt5.QtGui import QKeyEvent, QPixmap
 
 import island_survival_map as game
 
@@ -38,6 +38,15 @@ def run(session):
                   [button.text() for button in menu.buttons]
                   == ["Играть", "Управление", "Выход"])
     session.check("выбрана кнопка «Играть»", menu.focused == 0)
+
+    # 1б) Фон меню: картинка острова загрузилась и рисуется без ошибок.
+    session.check("у меню есть фоновая картинка",
+                  not menu._background.isNull())
+    before_bg = len(session.paint_errors)
+    pixmap = QPixmap(menu.size())
+    menu.render(pixmap)
+    session.check("меню с фоном рисуется без ошибок",
+                  len(session.paint_errors) == before_bg)
 
     # 2) Стрелки листают кнопки по кругу.
     _press(menu, Qt.Key_Down)

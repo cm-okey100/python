@@ -13,14 +13,28 @@
 нажимают её, Esc выходит из игры. Выбранная кнопка подсвечивается рамкой —
 выбор меню ведёт само окно (self.focused), поэтому подсветка не зависит
 от того, успело ли окно получить фокус у оконного менеджера.
+
+Фоном меню служит картинка острова (assets/menu_bg.jpg): она вписывается
+в окно с обрезкой краёв, а поверх неё кладётся тёмная вуаль, чтобы
+кнопки и надписи читались поверх сюжета.
 """
 
+import os
+
 from PyQt5.QtCore import Qt
+from PyQt5.QtGui import QColor, QPainter, QPixmap
 from PyQt5.QtWidgets import (QApplication, QLabel, QPushButton,
-                             QStackedLayout, QVBoxLayout, QWidget)
+                             QSizePolicy, QStackedLayout, QVBoxLayout,
+                             QWidget)
 
 from .config import *                # noqa: F401,F403
 from .window import GameWorld
+
+
+# Фоновая картинка меню: лежит рядом с модулем, чтобы пакет оставался
+# самодостаточным. Если файла нет, меню рисует просто тёмный фон.
+MENU_BACKGROUND = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                               "assets", "menu_bg.jpg")
 
 
 # Текст страницы «Управление»: те же клавиши, что в инструкции
@@ -71,8 +85,10 @@ class MenuWindow(QWidget):
         self.setWindowTitle("Выживание на архипелаге — меню")
         self.resize(VIEW_COLS * TILE_SIZE,
                     VIEW_ROWS * TILE_SIZE + PANEL_HEIGHT)
-        self.setStyleSheet(f"background-color: {COLOR_BG.name()};")
+        # Фон окна рисует paintEvent (картинка или тёмная подложка):
+        # background-color из stylesheet рисовался бы поверх картинки.
 
+        self._background = self._load_background()
         self.game = None            # открытое окно игрового мира
         self.focused = 0            # выбранная кнопка (0..len(buttons)-1)
 
@@ -93,6 +109,35 @@ class MenuWindow(QWidget):
         self._select_button(0)
 
     # -----------------------------------------------------------------
+    # Фон меню
+    # -----------------------------------------------------------------
+    def _load_background(self):
+        """Загружает фоновую картинку меню (пустую, если файла нет)."""
+        if os.path.exists(MENU_BACKGROUND):
+            return QPixmap(MENU_BACKGROUND)
+        return QPixmap()
+
+    def paintEvent(self, event):
+        """
+        Рисует фон меню: картинка острова вписывается в окно с обрезкой
+        краёв, а поверх кладётся тёмная вуаль — без неё надписи и кнопки
+        терялись бы в сюжете картинки.
+        """
+        painter = QPainter(self)
+        if not self._background.isNull():
+            scaled = self._background.scaled(
+                self.size(), Qt.KeepAspectRatioByExpanding,
+                Qt.SmoothTransformation)
+            x = (self.width() - scaled.width()) // 2
+            y = (self.height() - scaled.height()) // 2
+            painter.drawPixmap(x, y, scaled)
+            painter.fillRect(self.rect(), QColor(10, 14, 22, 165))
+        else:
+            painter.fillRect(self.rect(), COLOR_BG)
+        painter.end()
+        super().paintEvent(event)
+
+    # -----------------------------------------------------------------
     # Страницы меню
     # -----------------------------------------------------------------
     def _label(self, text, size, color):
@@ -101,7 +146,7 @@ class MenuWindow(QWidget):
         label.setAlignment(Qt.AlignCenter)
         label.setStyleSheet(
             f"color: {color.name()}; font-size: {size}px; font-weight: bold;"
-            f" background-color: {COLOR_BG.name()};")
+            " background: transparent;")
         return label
 
     def _button(self, text):
@@ -137,7 +182,7 @@ class MenuWindow(QWidget):
         layout.addStretch(2)
         layout.addWidget(self._label(
             "↑ ↓ — выбрать, Enter — подтвердить, Esc — выход", 12,
-            COLOR_HINT))
+            COLOR_MESSAGE))
         layout.addStretch(1)
         return page
 
@@ -150,8 +195,13 @@ class MenuWindow(QWidget):
         text = QLabel(CONTROLS_TEXT)
         text.setStyleSheet(
             f"color: {COLOR_TEXT.name()}; font-size: 15px;"
-            f" background-color: {COLOR_BG.name()};")
+            " background-color: rgba(18, 22, 30, 175);"
+            " border-radius: 10px; padding: 14px;")
+        # Карточка облегает текст: тянуть её на всё окно не нужно
+        text.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
+        layout.addStretch(1)
         layout.addWidget(text)
+        layout.addStretch(1)
 
         self.back_button = self._button("Назад")
         self.back_button.clicked.connect(self.show_main)
