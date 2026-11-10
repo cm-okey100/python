@@ -1,0 +1,238 @@
+# -*- coding: utf-8 -*-
+"""
+Главное меню игры: стартовый экран, из которого переходят в игру.
+
+Меню открывается при запуске (python3 -m island_game): оно показывает
+название игры и три кнопки — «Играть», «Управление» и «Выход». Кнопка
+«Играть» прячет меню и открывает окно игрового мира (island_game/window.py),
+а когда игровое окно закрывают (Q или Esc), меню снова выходит на первый
+план. Страница «Управление» перечисляет клавиши прямо в меню, чтобы не
+приходилось открывать инструкцию отдельно.
+
+Кнопки работают и с клавиатуры: ↑ ↓ выбирают кнопку, Enter или Space
+нажимают её, Esc выходит из игры. Выбранная кнопка подсвечивается рамкой —
+выбор меню ведёт само окно (self.focused), поэтому подсветка не зависит
+от того, успело ли окно получить фокус у оконного менеджера.
+"""
+
+from PyQt5.QtCore import Qt
+from PyQt5.QtWidgets import (QApplication, QLabel, QPushButton,
+                             QStackedLayout, QVBoxLayout, QWidget)
+
+from .config import *                # noqa: F401,F403
+from .window import GameWorld
+
+
+# Текст страницы «Управление»: те же клавиши, что в инструкции
+# (UPRAVLENIE.md), но коротко — чтобы читаться прямо из меню.
+CONTROLS_TEXT = """\
+Стрелки или W A S D — идти по карте (человечек смотрит туда же)
+
+Space или F — удар в сторону взгляда: пират — бой, дерево — рубка,
+скала — камни для мастерской
+X — выстрел: ракетница (по 1 патрону), с автоматом — очередь
+B — у моря собрать плот, в лагере у костра — сигнальный костёр (победа)
+C — поставить котелок на костре, G — рыбачить с плота
+E — использовать предмет из панели, I — сумка, K — мастерская
+1…9, колесо мыши — выбрать слот панели быстрого доступа
+
+Шаг в пирата — удар, шаг в тёмный грот — спуск в пещеру,
+шаг на лестницу — выход из пещеры обратно на остров
+R — начать заново, Q или Esc — выйти из игры в меню
+"""
+
+# Кнопки меню — в палитре игры (см. config.py): тёмная подложка,
+# серая рамка, а у выбранной кнопки рамка загорается голубой.
+BUTTON_STYLE = f"""
+QPushButton {{
+    background-color: {COLOR_PANEL.name()};
+    color: {COLOR_TEXT.name()};
+    border: 2px solid {COLOR_SLOT.name()};
+    border-radius: 8px;
+    padding: 10px;
+    font-size: 18px;
+}}
+QPushButton:hover {{ background-color: {COLOR_SLOT_BG.name()}; }}
+QPushButton[selected="true"] {{ border: 2px solid {COLOR_TITLE.name()}; }}
+"""
+
+
+class MenuWindow(QWidget):
+    """
+    Стартовое меню: кнопки «Играть», «Управление», «Выход».
+
+    Меню собрано из двух страниц: главной (название и кнопки) и страницы
+    управления. Клавиши ↑ ↓ листают кнопки, Enter или Space нажимают
+    выбранную, Esc выходит из игры.
+    """
+
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Выживание на архипелаге — меню")
+        self.resize(VIEW_COLS * TILE_SIZE,
+                    VIEW_ROWS * TILE_SIZE + PANEL_HEIGHT)
+        self.setStyleSheet(f"background-color: {COLOR_BG.name()};")
+
+        self.game = None            # открытое окно игрового мира
+        self.focused = 0            # выбранная кнопка (0..len(buttons)-1)
+
+        self.pages = QStackedLayout(self)
+        self.pages.addWidget(self._main_page())
+        self.pages.addWidget(self._controls_page())
+
+        self.buttons = [self.play_button, self.help_button,
+                        self.quit_button]
+        self.play_button.clicked.connect(self.start_game)
+        self.help_button.clicked.connect(self.show_controls)
+        self.quit_button.clicked.connect(self.quit_game)
+        # Щелчок мышью тоже переносит выбор: подсветка остаётся на кнопке,
+        # которую нажали, а не на той, что выбирали стрелками раньше
+        for index, button in enumerate(self.buttons):
+            button.clicked.connect(
+                lambda _checked=False, i=index: self._select_button(i))
+        self._select_button(0)
+
+    # -----------------------------------------------------------------
+    # Страницы меню
+    # -----------------------------------------------------------------
+    def _label(self, text, size, color):
+        """Строка текста меню: название, подпись или подсказка."""
+        label = QLabel(text)
+        label.setAlignment(Qt.AlignCenter)
+        label.setStyleSheet(
+            f"color: {color.name()}; font-size: {size}px; font-weight: bold;"
+            f" background-color: {COLOR_BG.name()};")
+        return label
+
+    def _button(self, text):
+        """Кнопка меню в палитре игры."""
+        button = QPushButton(text)
+        button.setStyleSheet(BUTTON_STYLE)
+        button.setFixedWidth(300)
+        return button
+
+    def _main_page(self):
+        """Главная страница: название игры, кнопки и подсказка о клавишах."""
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(60, 40, 60, 40)
+        layout.setSpacing(10)
+
+        layout.addStretch(2)
+        layout.addWidget(self._label("Выживание на архипелаге", 34,
+                                     COLOR_TITLE))
+        layout.addSpacing(6)
+        layout.addWidget(self._label(
+            "Остров, пираты, пещеры с кладом и сигнальный костёр", 15,
+            COLOR_HINT))
+
+        layout.addStretch(3)
+        self.play_button = self._button("Играть")
+        self.help_button = self._button("Управление")
+        self.quit_button = self._button("Выход")
+        for button in (self.play_button, self.help_button, self.quit_button):
+            layout.addWidget(button, alignment=Qt.AlignCenter)
+            layout.addSpacing(6)
+
+        layout.addStretch(2)
+        layout.addWidget(self._label(
+            "↑ ↓ — выбрать, Enter — подтвердить, Esc — выход", 12,
+            COLOR_HINT))
+        layout.addStretch(1)
+        return page
+
+    def _controls_page(self):
+        """Страница «Управление»: клавиши игры и кнопка «Назад»."""
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(50, 30, 50, 30)
+
+        text = QLabel(CONTROLS_TEXT)
+        text.setStyleSheet(
+            f"color: {COLOR_TEXT.name()}; font-size: 15px;"
+            f" background-color: {COLOR_BG.name()};")
+        layout.addWidget(text)
+
+        self.back_button = self._button("Назад")
+        self.back_button.clicked.connect(self.show_main)
+        layout.addWidget(self.back_button, alignment=Qt.AlignRight)
+        return page
+
+    # -----------------------------------------------------------------
+    # Действия кнопок
+    # -----------------------------------------------------------------
+    def start_game(self):
+        """Прячет меню и открывает игровой мир; после игры меню вернётся."""
+        if self.game is not None:
+            # Старое окно удаляется отложенно: отключаем его сигнал,
+            # чтобы поздний destroyed не обнулил уже новую игру
+            try:
+                self.game.destroyed.disconnect(self.on_game_closed)
+            except TypeError:
+                pass     # соединения уже нет
+        self.game = GameWorld()
+        # Закрытое окно удаляется: по destroyed меню выходит на первый план
+        self.game.setAttribute(Qt.WA_DeleteOnClose, True)
+        self.game.destroyed.connect(self.on_game_closed)
+        self.game.show()
+        self.hide()
+
+    def on_game_closed(self):
+        """Игровое окно закрыто (Q или Esc): возвращает меню на первый план."""
+        self.game = None
+        self.show()
+
+    def show_controls(self):
+        """Переключает меню на страницу «Управление»."""
+        self.pages.setCurrentIndex(1)
+
+    def show_main(self):
+        """Возвращает главную страницу меню."""
+        self.pages.setCurrentIndex(0)
+
+    def quit_game(self):
+        """Выходит из игры (кнопка «Выход» или Esc на главной странице)."""
+        QApplication.instance().quit()
+
+    # -----------------------------------------------------------------
+    # Клавиши меню
+    # -----------------------------------------------------------------
+    def keyPressEvent(self, event):
+        """Клавиши меню: ↑ ↓ выбирают кнопку, Enter нажимает, Esc выходит."""
+        key = event.key()
+
+        # На странице управления выходящая клавиша возвращает назад
+        if self.pages.currentIndex() == 1:
+            if key in (Qt.Key_Escape, Qt.Key_Q, Qt.Key_Backspace):
+                self.show_main()
+            return
+
+        if key in (Qt.Key_Escape, Qt.Key_Q):
+            self.quit_game()
+            return
+
+        if key in (Qt.Key_Up, Qt.Key_Down, Qt.Key_W, Qt.Key_S):
+            step = -1 if key in (Qt.Key_Up, Qt.Key_W) else 1
+            self._select_button(self.focused + step)
+            return
+
+        if key in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space):
+            self.buttons[self.focused].click()
+            return
+
+        super().keyPressEvent(event)
+
+    def _select_button(self, index):
+        """Подсвечивает выбранную кнопку рамкой (выбор ведёт само меню)."""
+        self.focused = index % len(self.buttons)
+        for number, button in enumerate(self.buttons):
+            button.setProperty("selected", number == self.focused)
+            button.style().unpolish(button)
+            button.style().polish(button)
+            button.update()
+
+    def closeEvent(self, event):
+        """Крестик в заголовке меню завершает игру, если мир не открыт."""
+        if self.game is None:
+            QApplication.instance().quit()
+        super().closeEvent(event)

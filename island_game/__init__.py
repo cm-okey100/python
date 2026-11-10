@@ -17,6 +17,7 @@
     movement.py  — движение человечка по карте и обработка клавиш
     painting.py  — отрисовка карты, героя, пиратов, панелей и сумки
     window.py    — окно игры GameWorld, собранное из этих частей
+    menu.py      — главное меню: стартовый экран, из которого переходят в игру
     __main__.py  — точка входа: python3 -m island_game [--check]
 
 Чтобы код остался совместимым со старыми именами (и с тестами),
@@ -29,3 +30,4 @@ from .texts import *                 # noqa: F401,F403
 from .world import *                 # noqa: F401,F403
 from .caves import *                 # noqa: F401,F403
 from .window import *                # noqa: F401,F403
+from .menu import *                  # noqa: F401,F403
