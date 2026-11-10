@@ -859,6 +859,20 @@ class PaintingMixin:
             painter.setPen(QPen(QColor(150, 156, 168), max(1.0, size / 14.0)))
             painter.drawPolygon(blade)
 
+        elif weapon == PICKAXE:
+            # Кирка — длинное древко и двуликий клюв: два стальных зуба
+            # противоположными сторонами, как у молотка-кирки
+            painter.setPen(QPen(WOOD_COLOR, thick, Qt.SolidLine, Qt.RoundCap))
+            painter.drawLine(handle, between(0.62))
+
+            root = between(0.62)
+            painter.setPen(QPen(STEEL_COLOR, thick * 0.7, Qt.SolidLine,
+                                Qt.RoundCap))
+            painter.drawLine(root, QPointF(point.x() + half * 0.2,
+                                           point.y() - half * 0.35))
+            painter.drawLine(root, QPointF(point.x() - half * 0.3,
+                                           point.y() + half * 0.55))
+
         elif weapon == SABER:
             # Сабля — изогнутый стальной клинок и короткая рукоятка
             blade = QPainterPath(handle)

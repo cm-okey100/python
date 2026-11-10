@@ -447,8 +447,12 @@ class ActionMixin:
 
         Скала лежит на месте, пока у неё есть прочность; когда она
         треснула — клетка становится травой, и по ней можно ходить.
+        Кирка крошит камень втрое быстрее, как топор крошит дерево.
         """
         damage = self.attack_damage()
+        if self.weapon_name() == PICKAXE:
+            damage *= PICKAXE_ROCK_BONUS
+
         left = strength - damage
 
         if left > 0:

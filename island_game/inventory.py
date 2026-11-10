@@ -185,6 +185,9 @@ class InventoryMixin:
                         f"берёт сильнее")
             if item == STICK:
                 hint += ", а в мастерской (K) — на оружие посерьёзнее"
+            if item == PICKAXE:
+                hint += (f", а скалы с ней крошатся в {PICKAXE_ROCK_BONUS} "
+                         f"раза быстрее")
             return hint
 
         if item in CRAFT_HEAL:

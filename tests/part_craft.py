@@ -191,6 +191,31 @@ def run(session):
           and session.world.attack_damage() == game.WEAPON_DAMAGE[game.AXE],
           session.world.attack_damage())
 
+    # --- Кирка: сестра топора, но для скал -------------------------------
+    session.world.reset_game()
+    session.world.inventory[game.STICK] = 2
+    session.world.inventory[game.STONE] = 2
+    pickaxe_recipe = next(r for r in game.CRAFT_RECIPES
+                          if r["item"] == game.PICKAXE)
+    session.check("кирку можно смастерить из двух палок и двух камней",
+          session.world.craft(pickaxe_recipe) is True)
+    session.check("кирка лежит в сумке",
+          session.world.inventory.get(game.PICKAXE) == 1,
+          session.world.inventory)
+
+    rock, neighbor, facing = rock_spot_with_neighbor(session)
+    session.check("нашлась ещё одна скала рядом", rock is not None, rock)
+    session.world.player_row, session.world.player_col = neighbor
+    session.world.facing = facing
+    session.world.attack_ready = True
+    session.check("киркой по скале ударили",
+          session.world.attack(*facing) is True)
+    session.check("кирка расколола скалу с одного удара",
+          rock not in session.world.rocks)
+    session.check("кирка выбила камни из скалы",
+          session.world.inventory.get(game.STONE, 0) == game.STONES_PER_ROCK,
+          session.world.inventory)
+
 
     # --- Окно мастерской: открытие, выбор и сборка клавишей ------------
     session.world.reset_game()
@@ -293,6 +318,7 @@ def run(session):
     session.paint_errors.clear()
     session.world.reset_game()
     session.world.inventory[game.AXE] = 1
+    session.world.inventory[game.PICKAXE] = 1
     session.world.crafted = 2
     session.world.stone_collected = 4
     session.render()
