@@ -5,7 +5,7 @@
 Меню открывается при запуске (python3 -m island_game): оно показывает
 название игры и три кнопки — «Играть», «Управление» и «Выход». Кнопка
 «Играть» прячет меню и открывает окно игрового мира (island_game/window.py),
-а когда игровое окно закрывают (Q или Esc), меню снова выходит на первый
+а когда игровое окно закрывают (Esc), меню снова выходит на первый
 план. Страница «Управление» перечисляет клавиши прямо в меню, чтобы не
 приходилось открывать инструкцию отдельно.
 
@@ -23,9 +23,9 @@ import os
 
 from PyQt5.QtCore import Qt
 from PyQt5.QtGui import QColor, QPainter, QPixmap
-from PyQt5.QtWidgets import (QApplication, QLabel, QPushButton,
-                             QSizePolicy, QStackedLayout, QVBoxLayout,
-                             QWidget)
+from PyQt5.QtWidgets import (QApplication, QGridLayout, QLabel,
+                             QPushButton, QSizePolicy, QStackedLayout,
+                             QVBoxLayout, QWidget)
 
 from .config import *                # noqa: F401,F403
 from .window import GameWorld
@@ -37,25 +37,43 @@ MENU_BACKGROUND = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                "assets", "menu_bg.jpg")
 
 
-# Текст страницы «Управление»: те же клавиши, что в инструкции
-# (UPRAVLENIE.md), но коротко — чтобы читаться прямо из меню.
-CONTROLS_TEXT = """\
-Стрелки или W A S D — идти по карте (человечек смотрит туда же)
-
-Space или F — удар в сторону взгляда: пират — бой, дерево — рубка,
-скала — камни для мастерской
-X — выстрел: ракетница (по 1 патрону), с автоматом — очередь
-B — у моря собрать плот, в лагере у костра — сигнальный костёр (победа)
-C — поставить котелок на костре, G — рыбачить с плота
-P — плавка у печи: руда + бревно = слиток
-E — использовать предмет из панели, I — сумка, K — мастерская
-M — развернуть карту (её сначала мастерят в мастерской)
-1…9, колесо мыши — выбрать слот панели быстрого доступа
-
-Шаг в пирата — удар, шаг в тёмный грот — спуск в пещеру,
-шаг на лестницу — выход из пещеры обратно на остров
-R — начать заново, Q или Esc — выйти из игры в меню
-"""
+# Страница «Управление»: те же клавиши, что в инструкции
+# (UPRAVLENIE.md), но по разделам и парой «клавиша — действие», как
+# в настройках управления Minecraft.
+CONTROLS_SECTIONS = (
+    ("Движение", (
+        ("W A S D или стрелки", "идти по карте; человечек смотрит туда же"),
+        ("Шаг в пирата", "удар"),
+        ("Шаг в тёмный грот", "спуск в пещеру"),
+        ("Шаг на лестницу", "выход из пещеры на остров"),
+    )),
+    ("Бой", (
+        ("ЛКМ по карте", "удар в сторону курсора"),
+        ("Space или F", "удар в сторону взгляда"),
+        ("X", "выстрел: ракетница, с автоматом — очередь"),
+    )),
+    ("Действия", (
+        ("B у моря", "собрать плот"),
+        ("B в лагере", "сигнальный костёр — победа"),
+        ("B с печью", "поставить печь"),
+        ("C у костра", "поставить котелок на огонь"),
+        ("P у печи", "плавка: руда + бревно = слиток"),
+        ("G на плоту", "рыбачить"),
+        ("M", "карта окрестностей"),
+    )),
+    ("Панель и сумка", (
+        ("1…9, колесо, ЛКМ по панели", "выбрать слот"),
+        ("ПКМ", "использовать предмет из слота"),
+        ("Q", "выбросить предмет под ноги"),
+        ("E или I", "сумка; внутри неё E — использовать предмет"),
+        ("K", "мастерская"),
+    )),
+    ("Игра", (
+        ("F5 / F9", "сохранить / загрузить партию"),
+        ("R", "начать заново"),
+        ("Esc", "закрыть окно, выйти в меню"),
+    )),
+)
 
 # Кнопки меню — в палитре игры (см. config.py): тёмная подложка,
 # серая рамка, а у выбранной кнопки рамка загорается голубой.
@@ -189,20 +207,51 @@ class MenuWindow(QWidget):
         return page
 
     def _controls_page(self):
-        """Страница «Управление»: клавиши игры и кнопка «Назад»."""
+        """
+        Страница «Управление»: клавиши по разделам, как в настройках
+        Minecraft: слева клавиша, справа — что она делает. Разделы
+        лежат в карточке поверх фона, внизу — кнопка «Назад».
+        """
         page = QWidget()
         layout = QVBoxLayout(page)
-        layout.setContentsMargins(50, 30, 50, 30)
+        layout.setContentsMargins(50, 26, 50, 26)
 
-        text = QLabel(CONTROLS_TEXT)
-        text.setStyleSheet(
-            f"color: {COLOR_TEXT.name()}; font-size: 15px;"
-            " background-color: rgba(18, 22, 30, 175);"
-            " border-radius: 10px; padding: 14px;")
-        # Карточка облегает текст: тянуть её на всё окно не нужно
-        text.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
+        card = QWidget()
+        card.setStyleSheet(
+            "background-color: rgba(18, 22, 30, 185);"
+            " border-radius: 10px;")
+        card_layout = QVBoxLayout(card)
+        card_layout.setSpacing(6)
+
+        for title, rows in CONTROLS_SECTIONS:
+            header = QLabel(title)
+            header.setStyleSheet(
+                f"color: {COLOR_TITLE.name()}; font-size: 15px;"
+                " font-weight: bold; background: transparent;")
+            card_layout.addWidget(header)
+
+            grid = QGridLayout()
+            grid.setHorizontalSpacing(12)
+            grid.setVerticalSpacing(3)
+            for number, (key, action) in enumerate(rows):
+                key_label = QLabel(key)
+                key_label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+                key_label.setStyleSheet(
+                    f"color: {COLOR_MESSAGE.name()}; font-size: 13px;"
+                    " font-weight: bold; background: transparent;")
+                action_label = QLabel(action)
+                action_label.setStyleSheet(
+                    f"color: {COLOR_TEXT.name()}; font-size: 13px;"
+                    " background: transparent;")
+                grid.addWidget(key_label, number, 0)
+                grid.addWidget(action_label, number, 1)
+            grid.setColumnStretch(1, 1)
+            card_layout.addLayout(grid)
+            card_layout.addSpacing(6)
+
+        card.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
         layout.addStretch(1)
-        layout.addWidget(text)
+        layout.addWidget(card, alignment=Qt.AlignCenter)
         layout.addStretch(1)
 
         self.back_button = self._button("Назад")
