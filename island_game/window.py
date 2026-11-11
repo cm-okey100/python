@@ -36,6 +36,7 @@ from .caves import CaveMixin
 from .growth import GrowthMixin
 from .movement import MovementMixin
 from .painting import PaintingMixin
+from .saves import SaveMixin
 
 
 class GameWorld(
@@ -47,6 +48,7 @@ class GameWorld(
         GrowthMixin,
         MovementMixin,
         PaintingMixin,
+        SaveMixin,
         QWidget):
     """Окно игрового мира: рисует карту и перемещает иконку человечка."""
 

@@ -108,12 +108,24 @@ class MovementMixin:
         """Обрабатывает клавиши движения, панели, удара, лодки, кухни и выхода."""
         key = event.key()
 
-        if key in (Qt.Key_Q, Qt.Key_Escape):
-            # Пока карта развёрнута, Esc сворачивает её, а не игру
-            if key == Qt.Key_Escape and self.map_open:
+        if key == Qt.Key_Escape:
+            # Esc сначала закрывает то, что открыто: карту, мастерскую
+            # или сумку — и лишь затем игру (как в Minecraft)
+            if self.map_open:
                 self.toggle_map()
+            elif self.craft_open:
+                self.toggle_craft()
+            elif self.inventory_open:
+                self.toggle_inventory()
             else:
                 self.close()
+            return
+
+        # Q — выбросить предмет из выбранного слота, как в Minecraft.
+        # Автоповтор пропускаем: одно нажатие — один выброс.
+        if key == Qt.Key_Q:
+            if not event.isAutoRepeat():
+                self.drop_selected_item()
             return
 
         # R — начать игру заново
@@ -121,12 +133,22 @@ class MovementMixin:
             self.reset_game()
             return
 
+        # F5 — сохранить игру, F9 — загрузить сохранение
+        if key in (Qt.Key_F5, Qt.Key_F9):
+            if not event.isAutoRepeat():
+                if key == Qt.Key_F5:
+                    self.save_game()
+                else:
+                    self.load_game()
+            return
+
         # Пока карта развёрнута, остальные клавиши ждут: M или Esc —
         # убрать карту, R — заново, Q — выйти
         if self.map_open and key not in (Qt.Key_M,):
             return
 
-        # I — открыть или закрыть сумку, нарисованную прямо на карте
+        # I — открыть или закрыть сумку, нарисованную прямо на карте.
+        # Автоповтор пропускаем: одно нажатие — окно.
         if key == Qt.Key_I:
             if not event.isAutoRepeat():
                 self.toggle_inventory()
@@ -195,12 +217,13 @@ class MovementMixin:
                 self.cook()
             return
 
-        # E — использовать предмет из выбранного слота панели быстрого
-        # доступа: блюдо или банан человечек съедает, а если панель пуста —
-        # он по-прежнему ест самое сытное из сумки.
+        # E — сумка, как в Minecraft: открывает предметы, где выбранный
+        # слот используют повторным E или Enter, а закрывают I или E.
+        # Пока сумка открыта, E использует выбранный предмет (см. выше).
+        # Автоповтор пропускаем: одно нажатие — окно.
         if key == Qt.Key_E:
             if not event.isAutoRepeat():
-                self.use_hotbar_item()
+                self.toggle_inventory()
             return
 
         # G — рыбалка: с плота человечек забрасывает удочку в море.

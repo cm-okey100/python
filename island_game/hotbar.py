@@ -138,10 +138,11 @@ class HotbarMixin:
     # -----------------------------------------------------------------
     def use_hotbar_item(self):
         """
-        Использует предмет из выбранного слота панели (E или правая кнопка).
+        Использует предмет из выбранного слота панели (правая кнопка мыши).
 
         Если панель пуста, человечек просто ест самое сытное из сумки:
-        раньше так работала клавиша E.
+        раньше так работала клавиша E, теперь её сменила правая кнопка —
+        как в Minecraft.
         """
         if self.game_over:
             return False
@@ -151,6 +152,32 @@ class HotbarMixin:
             return self.eat()
 
         return self.use_item(item)
+
+    def drop_selected_item(self):
+        """
+        Выбрасывает предмет из выбранного слота на клетку под ногами
+        (клавиша Q, как в Minecraft). Выброшенный предмет лежит на карте,
+        и его можно подобрать шагом по клетке.
+        """
+        if self.game_over:
+            return False
+
+        item = self.hotbar_item()
+        if item is None:
+            self.set_message("Нечего выбрасывать: выберите предмет в панели.")
+            return False
+
+        spot = (self.player_row, self.player_col)
+        if spot in self.items:
+            self.set_message("Здесь уже что-то лежит — выбросить не выйдет.")
+            return False
+
+        self.take_items({item: 1})
+        self.items[spot] = item
+        self.set_message(f"Выброшено: {item}. Подобрать можно шагом "
+                         f"по клетке.")
+        self.update()
+        return True
 
     def wheelEvent(self, event):
         """Колесо мыши листает слоты панели по кругу — как в Minecraft."""
@@ -162,23 +189,46 @@ class HotbarMixin:
 
     def mousePressEvent(self, event):
         """
-        Щелчок по панели: левой кнопкой — выбрать слот, правой — использовать.
+        Щелчки мышью, как в Minecraft.
 
-        Как в Minecraft, где колесо мыши и цифры берут предмет в руку,
-        а применяют его правой кнопкой.
+        Левой кнопкой бьют в сторону курсора — по пирату, дереву или
+        скале, а правой используют предмет из выбранного слота панели.
+        Щелчок по самой панели по-прежнему выбирает слот левой кнопкой
+        и использует предмет правой.
         """
         if self.game_over or self.craft_open:
             event.accept()
             return
 
         index = self.hotbar_slot_at(event.pos())
-        if index is None:
-            super().mousePressEvent(event)
+        if index is not None:
+            if event.button() == Qt.RightButton:
+                self.use_hotbar_item()
+            elif event.button() == Qt.LeftButton:
+                self.select_hotbar_slot(index + 1)
+            event.accept()
             return
 
-        if event.button() == Qt.RightButton:
+        # Щелчок по карте: удар в сторону курсора или использование
+        if self.map_open or self.inventory_open:
+            event.accept()
+            return
+
+        origin_col, origin_row = self.camera_origin()
+        px = (self.player_col - origin_col) * TILE_SIZE + TILE_SIZE // 2
+        py = (self.player_row - origin_row) * TILE_SIZE + TILE_SIZE // 2
+        dx = event.pos().x() - px
+        dy = event.pos().y() - py
+        if dx == 0 and dy == 0:
+            event.accept()
+            return
+
+        if event.button() == Qt.LeftButton:
+            if abs(dx) >= abs(dy):
+                self.attack(0, 1 if dx > 0 else -1)
+            else:
+                self.attack(1 if dy > 0 else -1, 0)
+        elif event.button() == Qt.RightButton:
             self.use_hotbar_item()
-        elif event.button() == Qt.LeftButton:
-            self.select_hotbar_slot(index + 1)
 
         event.accept()

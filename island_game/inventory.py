@@ -236,11 +236,14 @@ class InventoryMixin:
 
     def toggle_inventory(self):
         """
-        Открывает или закрывает сумку поверх карты (клавиша I).
+        Открывает или закрывает сумку поверх карты (клавиши E или I).
 
-        В большой сумке видно каждый предмет с иконкой, числом и подсказкой,
-        а выбранный предмет можно сразу использовать.
+        В большой сумке видно каждый предмет с иконкой, числом и
+        подсказкой, а выбранный предмет можно сразу использовать.
         """
+        if self.game_over:
+            return False
+
         self.inventory_open = not self.inventory_open
 
         if self.inventory_open:
@@ -248,7 +251,7 @@ class InventoryMixin:
             if self.inv_cursor >= len(self.inventory_order()):
                 self.inv_cursor = 0
             self.set_message("Сумка открыта: ← → — выбрать, E — использовать, "
-                             "I — закрыть.")
+                             "I или Esc — закрыть.")
         else:
             self.clear_message()
             self.update()

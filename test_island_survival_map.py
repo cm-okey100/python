@@ -42,8 +42,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from tests import (part_automatic, part_bag, part_build, part_cave,
                    part_combat, part_craft, part_draw_map, part_flare,
                    part_food, part_freefire, part_grow, part_hotbar,
-                   part_journey, part_map, part_menu, part_smelt,
-                   part_start)
+                   part_journey, part_map, part_menu, part_save,
+                   part_smelt, part_start)
 from tests.harness import Session
 
 # Разделы идут строго по порядку: они передают состояние друг другу.
@@ -65,6 +65,7 @@ SECTIONS = (
     part_freefire,   # 32: свободная стрельба — пули бьют деревья и скалы
     part_smelt,      # 33: руда, печь и железо — добыча и переплавка
     part_map,        # 34: карта — крафт и развёртывание окрестностей
+    part_save,       # 35: сохранения — F5 пишет игру, F9 возвращает
 )
 
 

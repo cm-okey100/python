@@ -73,18 +73,18 @@ def run(session):
     session.check("игровой мир создан", isinstance(menu.game, game.GameWorld))
     session.check("меню спрятано, пока идёт игра", not menu.isVisible())
 
-    # 5) Q в игре закрывает мир и возвращает меню.
-    _press(menu.game, Qt.Key_Q)
+    # 5) Esc в игре закрывает мир и возвращает меню (как в Minecraft).
+    _press(menu.game, Qt.Key_Escape)
     session.app.processEvents()
     session.app.sendPostedEvents(None, QEvent.DeferredDelete)
-    session.check("Q закрыла игровой мир", menu.game is None)
+    session.check("Esc закрыла игровой мир", menu.game is None)
     session.check("меню снова на первом плане", menu.isVisible())
 
     # 6) После возврата можно сыграть ещё раз: мир собирается заново.
     menu.start_game()
     session.check("вторая партия открывает новый мир",
                   isinstance(menu.game, game.GameWorld))
-    _press(menu.game, Qt.Key_Q)
+    _press(menu.game, Qt.Key_Escape)
     session.app.processEvents()
     session.app.sendPostedEvents(None, QEvent.DeferredDelete)
     session.check("и второй мир закрывается в меню", menu.game is None)

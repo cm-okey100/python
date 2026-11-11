@@ -149,7 +149,7 @@ def run(session):
 
     print("24. Использование предмета из панели и её отрисовка")
 
-    # Блюдо из выбранного слота съедается клавишей E
+    # Блюдо из выбранного слота съедается правой кнопкой мыши
     session.world.reset_game()
     session.world.inventory[game.BANANA] = 1
     session.world.inventory[game.FISHER_FEAST] = 1
@@ -160,23 +160,47 @@ def run(session):
           session.world.hotbar_item())
 
     session.press(Qt.Key_E, autorep=True)
-    session.check("автоповтор E предмет не тратит",
-          session.world.inventory.get(game.FISHER_FEAST) == 1,
-          session.world.inventory)
+    session.check("автоповтор E сумку не открывает",
+          session.world.inventory_open is False)
 
-    session.press(Qt.Key_E)
-    session.check("E съедает блюдо из выбранного слота",
+    session.world.use_hotbar_item()
+    session.check("использование съедает блюдо из выбранного слота",
           session.world.health == 50 + game.DISH_HEAL[game.FISHER_FEAST],
           session.world.health)
     session.check("блюдо ушло из панели",
           session.world.hotbar_items() == [game.BANANA],
           session.world.hotbar_items())
 
+    # E — сумка, как в Minecraft: открывает окно предметов
+    session.press(Qt.Key_E)
+    session.check("E открывает сумку, как в Minecraft",
+          session.world.inventory_open is True)
+    session.press(Qt.Key_Escape)
+    session.check("Esc сумку закрывает, как в Minecraft",
+          session.world.inventory_open is False)
+
+    # Q — выбросить предмет из выбранного слота под ноги
+    session.world.reset_game()
+    session.world.inventory[game.BANANA] = 2
+    session.press(Qt.Key_1)
+    session.press(Qt.Key_Q)
+    player_cell = (session.world.player_row, session.world.player_col)
+    session.check("Q выбрасывает предмет под ноги",
+          session.world.items.get(player_cell) == game.BANANA
+          and session.world.inventory.get(game.BANANA) == 1,
+          (session.world.items, session.world.inventory))
+    session.world.try_move(-1, 0)
+    session.world.try_move(1, 0)
+    session.check("выброшенное подбирается шагом по клетке",
+          session.world.inventory.get(game.BANANA) == 2
+          and player_cell not in session.world.items,
+          session.world.inventory)
+
     # Сырую рыбу, брёвна и оружие из панели не съедают
     session.world.reset_game()
     session.world.inventory[game.FISH] = 1
     session.press(Qt.Key_1)
-    session.press(Qt.Key_E)
+    session.world.use_hotbar_item()
     session.check("сырую рыбу из панели не едят",
           "костр" in session.world.message, session.world.message)
     session.check("рыба осталась в панели",
@@ -185,7 +209,7 @@ def run(session):
     session.world.reset_game()
     session.world.inventory[game.LOG] = 2
     session.press(Qt.Key_1)
-    session.press(Qt.Key_E)
+    session.world.use_hotbar_item()
     session.check("бревно подсказывает про плот и костёр",
           "плот" in session.world.message and "костёр" in session.world.message,
           session.world.message)
@@ -195,9 +219,27 @@ def run(session):
     session.world.reset_game()
     session.world.inventory[game.STICK] = 1
     session.press(Qt.Key_1)
-    session.press(Qt.Key_E)
+    session.world.use_hotbar_item()
     session.check("оружие из панели подсказывает урон",
           "урон" in session.world.message, session.world.message)
+
+    # Левая кнопка мыши бьёт в сторону курсора — как удар в Minecraft
+    session.world.reset_game()
+    neighbour = (session.world.player_row, session.world.player_col + 1)
+    session.world.pirates = [{"row": neighbour[0], "col": neighbour[1],
+                              "health": game.PIRATE_HEALTH}]
+    origin_col, origin_row = session.world.camera_origin()
+    px = (session.world.player_col - origin_col) * game.TILE_SIZE
+    py = (session.world.player_row - origin_row) * game.TILE_SIZE
+    session.world.mousePressEvent(
+        click(px + game.TILE_SIZE + 20, py + game.TILE_SIZE // 2,
+              Qt.LeftButton))
+    session.check("ЛКМ по карте бьёт в сторону курсора",
+          session.world.pirates[0]["health"]
+          == game.PIRATE_HEALTH - game.PUNCH_DAMAGE,
+          session.world.pirates)
+    session.check("удар ЛКМ повернул человечка к цели",
+          session.world.facing == (0, 1), session.world.facing)
 
     # Правая кнопка мыши делает то же, что клавиша E
     session.world.reset_game()
@@ -210,13 +252,13 @@ def run(session):
           session.world.health == 60 + game.DISH_HEAL[game.BAKED_BANANA],
           session.world.health)
 
-    # Если в панели предмет не выбран, E работает как раньше: ест лучшее блюдо
+    # Если в панели предмет не выбран, использование ест лучшее блюдо
     session.world.reset_game()
     collect_everything(session)
     session.world.inv_cursor = game.HOTBAR_SLOTS
     session.world.health = 50
-    session.press(Qt.Key_E)
-    session.check("без выбранного слота E ест самое сытное блюдо",
+    session.world.use_hotbar_item()
+    session.check("без выбранного слота использование ест самое сытное блюдо",
           session.world.health == 50 + game.DISH_HEAL[game.FISHER_FEAST],
           session.world.health)
 

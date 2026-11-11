@@ -231,8 +231,8 @@ def run(session):
     session.world.finish_cooking()
     session.check("блюдо из котелка готово",
           session.world.inventory.get(game.FISHER_FEAST) == 1, session.world.inventory)
-    session.press(Qt.Key_E)
-    session.check("клавиша E съедает блюдо",
+    session.world.use_hotbar_item()
+    session.check("блюдо из панели съедено",
           game.FISHER_FEAST not in session.world.inventory, session.world.inventory)
     session.check("здоровье вернулось к максимуму",
           session.world.health == game.PLAYER_MAX_HEALTH, session.world.health)
