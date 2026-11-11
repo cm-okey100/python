@@ -122,7 +122,7 @@ class InventoryMixin:
         # Что смастерили в мастерской не из оружия: материалы, инструменты
         # и целебные снадобья
         for item in (PLANKS, ROPE, CHARCOAL, PATRON, TORCH, FLARE, FISHING_ROD,
-                     NET, PADDLE, BANDAGE, MEDICINE, FIRST_AID,
+                     NET, PADDLE, MAP, CHAINMAIL, BANDAGE, MEDICINE, FIRST_AID,
                      ORE_ITEM, INGOT, FURNACE_ITEM):
             if self.inventory.get(item, 0) > 0:
                 items.append(item)
@@ -338,6 +338,9 @@ class InventoryMixin:
                              "человечка с острова! R — сыграть снова.",
                              won=True, reason=WIN_FLARE)
             return True
+
+        if item == MAP:
+            return self.toggle_map()
 
         if item in CRAFT_HINT:
             self.set_message(CRAFT_HINT[item])

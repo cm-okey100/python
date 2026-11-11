@@ -203,13 +203,37 @@ def run(session):
                   world.attack(0, 1) is True
                   and (row, col + 1) not in world.rocks)
 
+    # 5б) Кольчуга — доспех из слитков: смягчает каждый удар по человечку.
+    world.reset_game()
+    world.inventory = {game.INGOT: 4}
+    mail_recipe = next(r for r in game.CRAFT_RECIPES
+                       if r["item"] == game.CHAINMAIL)
+    session.check("кольчуга мастерится из четырёх слитков",
+                  world.craft(mail_recipe) is True)
+    session.check("кольчуга — доспехи мастерской",
+                  game.craft_group(game.CHAINMAIL) == "доспехи")
+    world.hurt_player(10, "Тестовый удар.")
+    session.check("кольчуга смягчила удар",
+                  world.health == game.PLAYER_MAX_HEALTH
+                  - (10 - game.ARMOR_BLOCK),
+                  world.health)
+    session.check("об ударе говорят и кольчугу",
+                  "Кольчуга" in world.message, world.message)
+
+    world.reset_game()
+    world.hurt_player(10, "Тестовый удар.")
+    session.check("без кольчуги удар проходит в полную силу",
+                  world.health == game.PLAYER_MAX_HEALTH - 10,
+                  world.health)
+
     # 6) Отрисовка: иконки руды, слитка, печи и железного оружия без ошибок.
     before_icons = len(session.paint_errors)
     pixmap = QPixmap(48, 48)
     pixmap.fill()
     painter = QPainter(pixmap)
     for item in (game.ORE_ITEM, game.INGOT, game.FURNACE_ITEM,
-                 game.IRON_AXE, game.IRON_PICKAXE, game.IRON_SWORD):
+                 game.IRON_AXE, game.IRON_PICKAXE, game.IRON_SWORD,
+                 game.CHAINMAIL):
         world.draw_inventory_icon(painter, item, 24, 24, 48)
     painter.end()
     session.check("иконки руды и железа рисуются без ошибок",

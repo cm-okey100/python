@@ -109,12 +109,21 @@ class MovementMixin:
         key = event.key()
 
         if key in (Qt.Key_Q, Qt.Key_Escape):
-            self.close()
+            # Пока карта развёрнута, Esc сворачивает её, а не игру
+            if key == Qt.Key_Escape and self.map_open:
+                self.toggle_map()
+            else:
+                self.close()
             return
 
         # R — начать игру заново
         if key == Qt.Key_R:
             self.reset_game()
+            return
+
+        # Пока карта развёрнута, остальные клавиши ждут: M или Esc —
+        # убрать карту, R — заново, Q — выйти
+        if self.map_open and key not in (Qt.Key_M,):
             return
 
         # I — открыть или закрыть сумку, нарисованную прямо на карте
@@ -208,6 +217,13 @@ class MovementMixin:
                 self.smelt()
             return
 
+        # M — карта: разворачивает смастеренную карту окрестностей,
+        # убирает её или напоминает рецепт, если карты нет в сумке.
+        if key == Qt.Key_M:
+            if not event.isAutoRepeat():
+                self.toggle_map()
+            return
+
         if self.game_over:
             return
 
@@ -236,3 +252,27 @@ class MovementMixin:
             self.move_dx = 0
             self.move_dy = 0
             self.timer.stop()
+
+    def toggle_map(self):
+        """
+        Разворачивает или убирает карту (клавиша M).
+
+        Карту нужно сначала смастерить в мастерской (K): доски, верёвка
+        и уголь для черчения. Без карты в сумке клавиша лишь напоминает
+        рецепт.
+        """
+        if self.game_over:
+            return False
+
+        if not self.map_open and self.inventory.get(MAP, 0) <= 0:
+            self.set_message("Карту можно смастерить в мастерской (K): "
+                             "доски, верёвка и уголь для черчения.")
+            return False
+
+        self.map_open = not self.map_open
+        if self.map_open:
+            self.set_message("Карта развёрнута: видны берега, лагерь "
+                             "с костром и пираты. M или Esc — убрать.")
+        else:
+            self.clear_message()
+        return True

@@ -130,6 +130,10 @@ class PaintingMixin:
         if self.craft_open:
             self.draw_craft(painter)
 
+        # Развёрнутая карта окрестностей поверх мира (клавиша M)
+        if self.map_open:
+            self.draw_map(painter)
+
         # Нижняя панель состояния
         self.draw_panel(painter, VIEW_ROWS * TILE_SIZE)
 
@@ -1480,6 +1484,8 @@ class PaintingMixin:
             self.draw_ingot(painter, cx, cy, size)
         elif item == FURNACE_ITEM:
             self.draw_furnace_icon(painter, cx, cy, size)
+        elif item == CHAINMAIL:
+            self.draw_chainmail(painter, cx, cy, size)
         elif item == TORCH:
             self.draw_torch(painter, cx, cy, size)
         elif item == FISHING_ROD:
@@ -1773,6 +1779,41 @@ class PaintingMixin:
 
         painter.restore()
 
+    def draw_chainmail(self, painter, cx, cy, size):
+        """
+        Рисует кольчугу — металлическую рубашку с кольчужным плетением.
+
+        Кольчуга смягчает удары, пока висит в сумке; (cx, cy) — центр
+        иконки, size — её размер в пикселях.
+        """
+        painter.save()
+
+        half = size / 2.0
+        shirt = QPolygonF([
+            QPointF(cx - half * 0.5, cy - half * 0.55),
+            QPointF(cx + half * 0.5, cy - half * 0.55),
+            QPointF(cx + half * 0.85, cy - half * 0.05),
+            QPointF(cx + half * 0.5, cy + half * 0.25),
+            QPointF(cx + half * 0.42, cy + half * 0.75),
+            QPointF(cx - half * 0.42, cy + half * 0.75),
+            QPointF(cx - half * 0.5, cy + half * 0.25),
+            QPointF(cx - half * 0.85, cy - half * 0.05),
+        ])
+        painter.setBrush(QColor(152, 160, 174))
+        painter.setPen(QPen(QColor(84, 90, 102), max(1.0, size / 12.0)))
+        painter.drawPolygon(shirt)
+
+        # кольчужное плетение — ряды колец
+        painter.setPen(QPen(QColor(102, 108, 122), max(1.0, size / 18.0)))
+        step = size * 0.16
+        row_y = cy - half * 0.3
+        while row_y < cy + half * 0.7:
+            painter.drawLine(QPointF(cx - half * 0.42, row_y),
+                             QPointF(cx + half * 0.42, row_y))
+            row_y += step
+
+        painter.restore()
+
     def draw_torch(self, painter, cx, cy, size):
         """Рисует факел — палка с горящим огоньком на конце."""
         painter.save()
@@ -1907,6 +1948,88 @@ class PaintingMixin:
         painter.setPen(QPen(STONE_BORDER, max(1.0, size / 14.0)))
         painter.drawEllipse(QRectF(cx + size * 0.15, cy + size * 0.3,
                                    size * 0.2, size * 0.2))
+
+        painter.restore()
+
+    def draw_map(self, painter):
+        """
+        Рисует развёрнутую карту: окрестности человечка целиком.
+
+        Карта чертит берега и леса вокруг человечка, отмечает лагерь
+        с кострём, входы в гроты и красным — пиратов. В пещере вместо
+        архипелага рисуется сам грот: пол, стены и твари, что по нему
+        бродят. Метки сокровищ на карте не отмечают — за ними идут
+        ногами, иначе охота за кладом превратилась бы в чек-лист.
+        """
+        painter.save()
+
+        tile = MAP_TILE
+        width = MAP_VIEW_COLS * tile
+        height = MAP_VIEW_ROWS * tile
+        left = (self.width() - width) // 2
+        top = (VIEW_ROWS * TILE_SIZE - height) // 2
+        row0 = self.player_row - MAP_VIEW_ROWS // 2
+        col0 = self.player_col - MAP_VIEW_COLS // 2
+
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QColor(14, 18, 26, 224))
+        painter.drawRect(left - 10, top - 28, width + 20, height + 58)
+
+        for dr in range(MAP_VIEW_ROWS):
+            for dc in range(MAP_VIEW_COLS):
+                row, col = row0 + dr, col0 + dc
+                if not map_inside(self.world, row, col):
+                    continue
+                kind = self.world[row][col]
+                color = TILE_COLORS.get(kind, WATER)
+                if kind in (WATER, RAFT):
+                    color = QColor(40, 78, 136)
+                painter.setBrush(color)
+                painter.drawRect(left + dc * tile, top + dr * tile,
+                                 tile, tile)
+
+        def mark(row, col, color, radius):
+            """Кружок-метка на клетке карты (в пределах окна карты)."""
+            mx = left + (col - col0) * tile + tile // 2
+            my = top + (row - row0) * tile + tile // 2
+            if left <= mx <= left + width and top <= my <= top + height:
+                painter.setBrush(color)
+                painter.drawEllipse(QPoint(mx, my), radius, radius)
+
+        # Лагерь с костром — оранжевая метка, пираты — красные
+        for dr in range(MAP_VIEW_ROWS):
+            for dc in range(MAP_VIEW_COLS):
+                row, col = row0 + dr, col0 + dc
+                if not map_inside(self.world, row, col):
+                    continue
+                if self.world[row][col] == FIRE:
+                    mark(row, col, QColor(255, 170, 60), 3)
+
+        for pirate in self.pirates:
+            mark(pirate["row"], pirate["col"], PIRATE_BODY, 3)
+
+        # Человечек — жёлтая метка с зубцом по направлению взгляда
+        px = left + (self.player_col - col0) * tile + tile // 2
+        py = top + (self.player_row - row0) * tile + tile // 2
+        drow, dcol = self.facing
+        painter.setPen(QPen(PLAYER_LINE, 1))
+        painter.setBrush(PLAYER_BODY)
+        painter.drawEllipse(QPoint(px, py), 4, 4)
+        painter.setPen(QPen(PLAYER_LINE, 2, Qt.SolidLine, Qt.RoundCap))
+        painter.drawLine(QPoint(px + dcol * 4, py + drow * 4),
+                         QPoint(px + dcol * 7, py + drow * 7))
+
+        painter.setPen(QPen(COLOR_TITLE))
+        painter.setFont(QFont("DejaVu Sans", 12, QFont.Bold))
+        title = "Карта грота" if self.in_cave else "Карта архипелага"
+        painter.drawText(QRectF(left - 10, top - 27, width + 20, 20),
+                         Qt.AlignCenter, title)
+
+        painter.setPen(QPen(COLOR_HINT))
+        painter.setFont(QFont("DejaVu Sans", 9))
+        painter.drawText(QRectF(left - 10, top + height + 6, width + 20, 16),
+                         Qt.AlignCenter,
+                         "● вы   ● пираты   ● лагерь   M или Esc — убрать")
 
         painter.restore()
 

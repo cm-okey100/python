@@ -1085,7 +1085,16 @@ class ActionMixin:
         return False
 
     def hurt_player(self, amount, message):
-        """Отнимает здоровье у человечка и проверяет, не проиграл ли он."""
+        """
+        Отнимает здоровье у человечка и проверяет, не проиграл ли он.
+
+        Кольчуга из четырёх слитков смягчает каждый удар: пока она в
+        сумке, урон снижается на ARMOR_BLOCK (но не ниже единицы).
+        """
+        if self.inventory.get(CHAINMAIL, 0) > 0:
+            amount = max(1, amount - ARMOR_BLOCK)
+            message = f"{message} Кольчуга смягчила удар."
+
         self.health = max(0, self.health - amount)
 
         if self.health <= 0:
@@ -1243,6 +1252,7 @@ class ActionMixin:
         self.smelting = None    # и с погашенной печью
         self.inventory_open = False     # сумку на экране финала закрываем
         self.craft_open = False         # и мастерскую тоже
+        self.map_open = False           # и карту сворачивают
 
         self.move_dx = 0
         self.move_dy = 0

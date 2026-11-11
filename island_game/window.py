@@ -155,6 +155,7 @@ class GameWorld(
 
         self.craft_open = False       # открыта ли мастерская (клавиша K)
         self.craft_index = 0          # выбранный рецепт в мастерской
+        self.map_open = False         # развёрнута ли карта (клавиша M)
 
         self.health = PLAYER_MAX_HEALTH
         self.defeated = 0
