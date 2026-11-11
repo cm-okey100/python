@@ -55,6 +55,13 @@ def run(session):
           [recipe["item"] for recipe in game.CRAFT_RECIPES])
     session.check("саблю скрафтить нельзя",
           all(recipe["item"] != game.SABER for recipe in game.CRAFT_RECIPES))
+    session.check("у каждого рецепта есть полка мастерской",
+          all(game.craft_group(recipe["item"]) is not None
+              for recipe in game.CRAFT_RECIPES),
+          [recipe["item"] for recipe in game.CRAFT_RECIPES
+           if game.craft_group(recipe["item"]) is None])
+    session.check("патрон — материалы мастерской",
+          game.craft_group(game.PATRON) == "материалы")
 
     # --- Разбиваем скалу: сначала слабым оружием, потом сильным ---------
     session.world.reset_game()
