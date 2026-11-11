@@ -233,6 +233,50 @@ class PaintingMixin:
             for step in range(3):
                 step_y = y + 12 + step * 8
                 painter.drawLine(QPoint(x + 12, step_y), QPoint(x + 28, step_y))
+        elif tile == ORE:
+            # Рудная жила в гроте: тёмный валун с сине-голубыми кристаллами
+            painter.setBrush(QColor(64, 68, 86))
+            painter.setPen(QPen(QColor(30, 32, 44), 2))
+            painter.drawEllipse(
+                QRectF(x + 5, y + 8, TILE_SIZE - 10, TILE_SIZE - 12))
+
+            painter.setPen(Qt.NoPen)
+            for dx, dy, w, h in ((11, 12, 6, 12), (21, 9, 7, 15),
+                                 (16, 21, 5, 9)):
+                painter.setBrush(QColor(96, 200, 235))
+                painter.drawPolygon(QPolygonF([
+                    QPointF(x + dx + w / 2, y + dy),
+                    QPointF(x + dx, y + dy + h),
+                    QPointF(x + dx + w, y + dy + h),
+                ]))
+                painter.setBrush(QColor(190, 240, 255))
+                painter.drawEllipse(QRectF(x + dx + w * 0.3, y + dy + h * 0.4,
+                                           w * 0.4, h * 0.4))
+        elif tile == FURNACE:
+            # Печь: кирпичный короб с аркой топки; пока плавится руда,
+            # в топке горит огонь, а над кладкой — дымок
+            painter.setBrush(QColor(122, 82, 58))
+            painter.setPen(QPen(QColor(62, 40, 28), 2))
+            painter.drawRect(x + 7, y + 9, TILE_SIZE - 14, TILE_SIZE - 13)
+
+            painter.setPen(QPen(QColor(96, 62, 40), 1))
+            for line_y in (17, 24, 31):
+                painter.drawLine(QPoint(x + 8, y + line_y),
+                                 QPoint(x + TILE_SIZE - 8, y + line_y))
+
+            painter.setBrush(QColor(30, 22, 20))
+            painter.setPen(QPen(QColor(62, 40, 28), 2))
+            painter.drawEllipse(QRectF(x + 13, y + 20, 14, 14))
+
+            if self.smelting is not None:
+                painter.setPen(Qt.NoPen)
+                painter.setBrush(QColor(255, 160, 60))
+                painter.drawEllipse(QRectF(x + 15, y + 23, 10, 9))
+                painter.setBrush(QColor(255, 220, 120))
+                painter.drawEllipse(QRectF(x + 17, y + 25, 6, 5))
+                painter.setBrush(QColor(200, 200, 205, 130))
+                painter.drawEllipse(QRectF(x + 20, y + 2, 6, 5))
+                painter.drawEllipse(QRectF(x + 25, y + 5, 7, 6))
         elif tile == RAFT:
             # Плот: светлые доски, сколоченные одна к другой.
             # Он лежит на воде, поэтому доски чуть меньше клетки.
@@ -873,6 +917,64 @@ class PaintingMixin:
             painter.drawLine(root, QPointF(point.x() - half * 0.3,
                                            point.y() + half * 0.55))
 
+        elif weapon == IRON_AXE:
+            # Железный топор — древко и двулезвийная голова: два лезвия
+            # противоположными сторонами, как у северного топора
+            painter.setPen(QPen(WOOD_COLOR, thick, Qt.SolidLine, Qt.RoundCap))
+            painter.drawLine(handle, between(0.62))
+
+            head = between(0.62)
+            blade_up = QPolygonF([
+                head,
+                QPointF(point.x() + half * 0.6, point.y() - half * 0.5),
+                QPointF(point.x() + half * 0.1, point.y() - half * 0.8),
+            ])
+            blade_down = QPolygonF([
+                head,
+                QPointF(point.x() - half * 0.55, point.y() + half * 0.55),
+                QPointF(point.x() - half * 0.1, point.y() + half * 0.85),
+            ])
+            painter.setBrush(STEEL_COLOR)
+            painter.setPen(QPen(QColor(150, 156, 168), max(1.0, size / 14.0)))
+            painter.drawPolygon(blade_up)
+            painter.drawPolygon(blade_down)
+
+        elif weapon == IRON_PICKAXE:
+            # Железная кирка — длинное древко и тяжёлый двуликий клюв
+            painter.setPen(QPen(WOOD_COLOR, thick, Qt.SolidLine, Qt.RoundCap))
+            painter.drawLine(handle, between(0.58))
+
+            root = between(0.58)
+            painter.setPen(QPen(STEEL_COLOR, thick * 0.85, Qt.SolidLine,
+                                Qt.RoundCap))
+            painter.drawLine(root, QPointF(point.x() + half * 0.35,
+                                           point.y() - half * 0.45))
+            painter.drawLine(root, QPointF(point.x() - half * 0.4,
+                                           point.y() + half * 0.6))
+            painter.setBrush(STEEL_COLOR)
+            painter.setPen(QPen(QColor(150, 156, 168), max(1.0, size / 16.0)))
+            painter.drawEllipse(QRectF(root.x() - half * 0.13,
+                                       root.y() - half * 0.13,
+                                       half * 0.26, half * 0.26))
+
+        elif weapon == IRON_SWORD:
+            # Железный меч — прямой длинный клинок и простая гарда
+            grip = between(0.28)
+            painter.setPen(QPen(WOOD_COLOR, thick, Qt.SolidLine, Qt.RoundCap))
+            painter.drawLine(handle, grip)
+
+            painter.setPen(QPen(STEEL_COLOR, thick * 0.9, Qt.SolidLine,
+                                Qt.RoundCap))
+            painter.drawLine(grip, point)
+
+            guard_x, guard_y = half * 0.35, half * 0.42
+            painter.setPen(QPen(STEEL_COLOR, thick * 0.6, Qt.SolidLine,
+                                Qt.RoundCap))
+            painter.drawLine(QPointF(grip.x() - guard_x,
+                                     grip.y() - guard_y),
+                             QPointF(grip.x() + guard_x,
+                                     grip.y() + guard_y))
+
         elif weapon == SABER:
             # Сабля — изогнутый стальной клинок и короткая рукоятка
             blade = QPainterPath(handle)
@@ -1347,6 +1449,12 @@ class PaintingMixin:
             self.draw_charcoal(painter, cx, cy, size)
         elif item == PATRON:
             self.draw_patron(painter, cx, cy, size)
+        elif item == ORE_ITEM:
+            self.draw_ore_icon(painter, cx, cy, size)
+        elif item == INGOT:
+            self.draw_ingot(painter, cx, cy, size)
+        elif item == FURNACE_ITEM:
+            self.draw_furnace_icon(painter, cx, cy, size)
         elif item == TORCH:
             self.draw_torch(painter, cx, cy, size)
         elif item == FISHING_ROD:
@@ -1546,6 +1654,97 @@ class PaintingMixin:
         painter.setPen(QPen(QColor(245, 210, 170), max(1.0, size / 22.0)))
         painter.drawLine(QPointF(cx - half_w * 0.4, cyl_top + size * 0.02),
                          QPointF(cx - half_w * 0.4, case_top - size * 0.05))
+
+        painter.restore()
+
+    def draw_ore_icon(self, painter, cx, cy, size):
+        """
+        Рисует руду — камень с сине-голубыми кристаллами.
+
+        Руду выбивают киркой из жил в пещерах; (cx, cy) — центр иконки,
+        size — её размер в пикселях.
+        """
+        painter.save()
+
+        half = size / 2.0
+        rock = QPolygonF([
+            QPointF(cx - half * 0.85, cy + half * 0.55),
+            QPointF(cx - half * 0.5, cy - half * 0.4),
+            QPointF(cx + half * 0.15, cy - half * 0.7),
+            QPointF(cx + half * 0.8, cy - half * 0.1),
+            QPointF(cx + half * 0.6, cy + half * 0.6),
+            QPointF(cx - half * 0.2, cy + half * 0.75),
+        ])
+        painter.setBrush(QColor(84, 88, 104))
+        painter.setPen(QPen(QColor(44, 46, 58), max(1.0, size / 14.0)))
+        painter.drawPolygon(rock)
+
+        painter.setPen(Qt.NoPen)
+        for dx, dy, w, h in ((-0.32, -0.4, 0.22, 0.55), (0.02, -0.55, 0.26, 0.7),
+                             (0.3, -0.2, 0.18, 0.42)):
+            tip = QPointF(cx + (dx + w / 2) * size, cy + dy * size)
+            base_l = QPointF(cx + dx * size, cy + (dy + h) * size)
+            base_r = QPointF(cx + (dx + w) * size, cy + (dy + h) * size)
+            painter.setBrush(QColor(96, 200, 235))
+            painter.drawPolygon(QPolygonF([tip, base_l, base_r]))
+            painter.setBrush(QColor(190, 240, 255))
+            painter.drawEllipse(
+                QPointF(cx + (dx + w / 2) * size, cy + (dy + h * 0.45) * size),
+                size * 0.04, size * 0.08)
+
+        painter.restore()
+
+    def draw_ingot(self, painter, cx, cy, size):
+        """
+        Рисует слиток — металлическую трапецию с бликом.
+
+        Слитки плавят у печи из руды; (cx, cy) — центр иконки,
+        size — её размер в пикселях.
+        """
+        painter.save()
+
+        half = size / 2.0
+        bar = QPolygonF([
+            QPointF(cx - half * 0.75, cy + half * 0.4),
+            QPointF(cx - half * 0.55, cy - half * 0.25),
+            QPointF(cx + half * 0.55, cy - half * 0.25),
+            QPointF(cx + half * 0.75, cy + half * 0.4),
+        ])
+        painter.setBrush(STEEL_COLOR)
+        painter.setPen(QPen(QColor(120, 126, 138), max(1.0, size / 14.0)))
+        painter.drawPolygon(bar)
+
+        painter.setPen(QPen(QColor(245, 248, 252), max(1.0, size / 16.0)))
+        painter.drawLine(QPointF(cx - half * 0.42, cy - half * 0.02),
+                         QPointF(cx + half * 0.45, cy - half * 0.02))
+
+        painter.restore()
+
+    def draw_furnace_icon(self, painter, cx, cy, size):
+        """
+        Рисует печь — кирпичный короб с аркой топки.
+
+        Печь ставят на землю и плавят у неё руду; (cx, cy) — центр иконки,
+        size — её размер в пикселях.
+        """
+        painter.save()
+
+        width, height = size * 0.85, size * 0.8
+        top = cy - height / 2 + size * 0.06
+        painter.setBrush(QColor(122, 82, 58))
+        painter.setPen(QPen(QColor(62, 40, 28), max(1.5, size / 12.0)))
+        painter.drawRect(QRectF(cx - width / 2, top, width, height))
+
+        painter.setPen(QPen(QColor(96, 62, 40), max(1.0, size / 18.0)))
+        for part in (1, 2):
+            line_y = top + part * height / 3
+            painter.drawLine(QPointF(cx - width / 2, line_y),
+                             QPointF(cx + width / 2, line_y))
+
+        painter.setBrush(QColor(30, 22, 20))
+        painter.setPen(QPen(QColor(62, 40, 28), max(1.0, size / 14.0)))
+        painter.drawEllipse(QRectF(cx - size * 0.2, cy + size * 0.02,
+                                   size * 0.4, size * 0.4))
 
         painter.restore()
 

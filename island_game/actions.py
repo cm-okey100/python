@@ -64,8 +64,10 @@ class ActionMixin:
         pirate = self.pirate_at(row, col)
         tree_strength = self.trees.get((row, col))
         rock_strength = self.rocks.get((row, col))
+        ore_strength = self.ores.get((row, col))
 
-        if pirate is None and tree_strength is None and rock_strength is None:
+        if (pirate is None and tree_strength is None
+                and rock_strength is None and ore_strength is None):
             self.set_message("Здесь никого нет — удар пришёлся по воздуху.")
             return False
 
@@ -82,7 +84,10 @@ class ActionMixin:
         if tree_strength is not None:
             return self.chop_tree(row, col, tree_strength)
 
-        return self.chop_rock(row, col, rock_strength)
+        if rock_strength is not None:
+            return self.chop_rock(row, col, rock_strength)
+
+        return self.chop_ore(row, col, ore_strength)
 
     def hit_pirate(self, pirate, row, col, damage=None, label=None):
         """
@@ -412,11 +417,14 @@ class ActionMixin:
         открывает проход и даёт брёвна.
 
         Брёвна нужны и для сигнального костра, и для плота. Топором
-        дерево валится втрое быстрее, чем палкой или кулаками.
+        дерево валится втрое быстрее, чем палкой или кулаками, а
+        железным топором — в пять раз.
         """
         damage = self.attack_damage()
         if self.weapon_name() == AXE:
             damage *= AXE_TREE_BONUS
+        elif self.weapon_name() == IRON_AXE:
+            damage *= IRON_TOOL_BONUS
 
         left = strength - damage
 
@@ -447,11 +455,14 @@ class ActionMixin:
 
         Скала лежит на месте, пока у неё есть прочность; когда она
         треснула — клетка становится травой, и по ней можно ходить.
-        Кирка крошит камень втрое быстрее, как топор крошит дерево.
+        Кирка крошит камень втрое быстрее, как топор крошит дерево,
+        а железная кирка — в пять раз.
         """
         damage = self.attack_damage()
         if self.weapon_name() == PICKAXE:
             damage *= PICKAXE_ROCK_BONUS
+        elif self.weapon_name() == IRON_PICKAXE:
+            damage *= IRON_TOOL_BONUS
 
         left = strength - damage
 
@@ -475,6 +486,40 @@ class ActionMixin:
         self.update()
         return True
 
+    def chop_ore(self, row, col, strength):
+        """
+        Выбивает рудную жилу в гроте: отнимает у неё прочность, а
+        выбитая жила даёт руду для переплавки у печи.
+
+        Жила лежит на месте, пока у неё есть прочность; когда она
+        выбита — клетка становится полом грота. Кирка крошит жилу
+        втрое быстрее, как скалу, а железная кирка — в пять раз.
+        """
+        damage = self.attack_damage()
+        if self.weapon_name() == PICKAXE:
+            damage *= PICKAXE_ROCK_BONUS
+        elif self.weapon_name() == IRON_PICKAXE:
+            damage *= IRON_TOOL_BONUS
+
+        left = strength - damage
+
+        if left > 0:
+            self.ores[(row, col)] = left
+            self.set_message(f"Удар ({self.weapon_name()}): −{damage} прочности. "
+                             f"Жила ещё держится: осталось {left}.")
+            self.update()
+            return True
+
+        self.ores.pop((row, col), None)
+        self.world[row][col] = CAVE
+        self.inventory[ORE_ITEM] = self.inventory.get(ORE_ITEM, 0) + ORES_PER_NODE
+
+        self.set_message(f"Рудная жила выбита! Получено {ORES_PER_NODE} "
+                         f"{item_count_text(ORE_ITEM, ORES_PER_NODE)}. "
+                         f"В инвентаре: {self.inventory_text()}")
+        self.update()
+        return True
+
     # -----------------------------------------------------------------
     # Сборка плота и сигнального костра
     # -----------------------------------------------------------------
@@ -495,13 +540,23 @@ class ActionMixin:
         """
         Строительство по клавише B.
 
-        В лагере (на клетке с костром) брёвна складываются в сигнальный
-        костёр, а на берегу — в плот: плот это лодка, на которой человечек
-        переплывает на другие острова архипелага и рыбачит в море.
-        В пещере не строят: там ни моря, ни лагеря.
+        С печью в сумке и взглядом на ровную клетку человечек ставит
+        печь (на острове — на траву или песок, в гроте — на пол), а
+        дальше по-старому: в лагере (на клетке с костром) брёвна
+        складываются в сигнальный костёр, а на берегу — в плот.
         """
         if self.game_over:
             return False
+
+        # Печь ставят первой: с ней в сумке B ставит печь, только когда
+        # человечек смотрит на ровную землю или на пол грота
+        if self.inventory.get(FURNACE_ITEM, 0) > 0:
+            drow, dcol = self.facing
+            row = self.player_row + drow
+            col = self.player_col + dcol
+            if (map_inside(self.world, row, col)
+                    and self.world[row][col] in {GRASS, SAND, CAVE}):
+                return self.place_furnace(row, col)
 
         if self.in_cave:
             self.set_message("В пещере ничего не собрать: плот делают "
@@ -513,6 +568,22 @@ class ActionMixin:
             return self.build_signal_fire()
 
         return self.build_raft()
+
+    def place_furnace(self, row, col):
+        """
+        Ставит печь на клетку, на которую смотрит человечек.
+
+        Печь — переносная: ставится на траву, песок или пол грота,
+        остаётся на месте до конца партии. Рядом с ней руду плавят
+        в слитки (клавиша P).
+        """
+        self.take_items({FURNACE_ITEM: 1})
+        self.world[row][col] = FURNACE
+
+        self.set_message("Печь стоит! Встань рядом, повернись к ней "
+                         "и плавь руду (P): 1 руда + 1 бревно = 1 слиток.")
+        self.update()
+        return True
 
     def build_raft(self):
         """
@@ -836,6 +907,100 @@ class ActionMixin:
         self.update()
         return True
 
+    # -----------------------------------------------------------------
+    # Печь и плавка: руда из гротов становится слитками (клавиша P)
+    # -----------------------------------------------------------------
+    def furnace_tile(self):
+        """
+        Возвращает клетку печи, у которой человечек может плавить.
+
+        Печь — это непроходимая клетка, поэтому плавят, повернувшись
+        к ней, как к костру при готовке. Если печи рядом нет,
+        возвращает None.
+        """
+        drow, dcol = self.facing
+        row = self.player_row + drow
+        col = self.player_col + dcol
+        if not map_inside(self.world, row, col):
+            return None
+        if self.world[row][col] == FURNACE:
+            return (row, col)
+        return None
+
+    def smelt_left_seconds(self):
+        """Сколько секунд руде ещё плавиться в печи."""
+        if self.smelting is None:
+            return 0
+
+        # remainingTime() у Qt иногда чуть больше интервала, поэтому
+        # показываем не больше, чем руда плавится всего
+        left = self.smelt_timer.remainingTime()
+        if left < 0 or left > SMELT_TIME_MS:
+            left = SMELT_TIME_MS
+        return max(1, (left + 999) // 1000)
+
+    def smelt(self):
+        """
+        Плавка по клавише P: человечек кладёт руду и бревно в печь,
+        а готовый слиток вынимает через SMELT_TIME_MS (см. finish_smelting).
+
+        Плавить можно, только стоя рядом с печью и повернувшись к ней.
+        """
+        if self.game_over:
+            return False
+
+        if self.smelting is not None:
+            self.set_message(f"В печи уже плавится руда — осталось "
+                             f"{self.smelt_left_seconds()} с.")
+            return False
+
+        if self.furnace_tile() is None:
+            self.set_message("Плавят у печи: смастерите её (K), поставьте "
+                             "на землю (B) и повернитесь к ней.")
+            return False
+
+        if self.inventory.get(ORE_ITEM, 0) < SMELT_ORE:
+            self.set_message("Плавить нечего: руду киркой выбивают "
+                             "из жил в пещерах.")
+            return False
+
+        logs = self.logs_in_inventory()
+        if logs < SMELT_LOGS:
+            self.set_message(f"На огонь под плавку нужно {SMELT_LOGS} "
+                             f"{log_word(SMELT_LOGS)}, а у человечка только "
+                             f"{logs} {log_word(logs)}. Срубите дерево.")
+            return False
+
+        self.take_items({ORE_ITEM: SMELT_ORE})
+        self.take_logs(SMELT_LOGS)
+        self.smelting = True
+        self.smelt_timer.start()
+
+        self.set_message(f"Печь гудит: плавится руда (бревно ушло на огонь). "
+                         f"Слиток будет через {SMELT_TIME_MS // 1000} с.")
+        self.update()
+        return True
+
+    def finish_smelting(self):
+        """
+        Вынимает готовый слиток из печи (вызывается по таймеру плавки).
+
+        Печь стоит на месте, поэтому руда доплавится, даже если человечек
+        успел отойти по делам — ровно как блюдо на костре.
+        """
+        if self.smelting is None:
+            return False
+
+        self.smelting = None
+        self.smelt_timer.stop()
+        self.inventory[INGOT] = self.inventory.get(INGOT, 0) + 1
+
+        self.set_message(f"Готов слиток! Из слитков в мастерской (K) "
+                         f"выходят железные инструменты и меч. "
+                         f"В инвентаре: {self.inventory_text()}")
+        self.update()
+        return True
+
     def eat_dish(self, dish):
         """
         Съедает готовое блюдо и возвращает здоровье по его рецепту.
@@ -1071,9 +1236,11 @@ class ActionMixin:
         self.timer.stop()
         self.attack_timer.stop()
         self.cook_timer.stop()
+        self.smelt_timer.stop()
         self.message_timer.stop()
 
         self.cooking = None     # игру человечек заканчивает без котелка
+        self.smelting = None    # и с погашенной печью
         self.inventory_open = False     # сумку на экране финала закрываем
         self.craft_open = False         # и мастерскую тоже
 

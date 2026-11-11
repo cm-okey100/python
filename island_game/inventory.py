@@ -122,7 +122,8 @@ class InventoryMixin:
         # Что смастерили в мастерской не из оружия: материалы, инструменты
         # и целебные снадобья
         for item in (PLANKS, ROPE, CHARCOAL, PATRON, TORCH, FLARE, FISHING_ROD,
-                     NET, PADDLE, BANDAGE, MEDICINE, FIRST_AID):
+                     NET, PADDLE, BANDAGE, MEDICINE, FIRST_AID,
+                     ORE_ITEM, INGOT, FURNACE_ITEM):
             if self.inventory.get(item, 0) > 0:
                 items.append(item)
 
@@ -169,6 +170,13 @@ class InventoryMixin:
             return ("боезапас ракетницы: стреляйте по X, пока в сумке "
                     "есть патроны")
 
+        if item == ORE_ITEM:
+            return "сырец: переплавьте у печи (P) в слитки"
+
+        if item == INGOT:
+            return ("материал: из слитков в мастерской (K) выходят "
+                    "железные инструменты и меч")
+
         if item in WEAPON_DAMAGE:
             if item == FIREWEAPON:
                 return (f"ствол: выстрел по X на {FIRE_RANGE} клеток — "
@@ -188,6 +196,12 @@ class InventoryMixin:
             if item == PICKAXE:
                 hint += (f", а скалы с ней крошатся в {PICKAXE_ROCK_BONUS} "
                          f"раза быстрее")
+            if item == IRON_AXE:
+                hint += (f", а дерево с ним рубится в {IRON_TOOL_BONUS} "
+                         f"раз быстрее")
+            if item == IRON_PICKAXE:
+                hint += (f", а скалы с ней крошатся в {IRON_TOOL_BONUS} "
+                         f"раз быстрее")
             return hint
 
         if item in CRAFT_HEAL:

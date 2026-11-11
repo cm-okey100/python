@@ -106,9 +106,10 @@ def run(session):
           all(len(cave["world"]) <= game.VIEW_ROWS
               and len(cave["world"][0]) <= game.VIEW_COLS for cave in caves),
           [(len(cave["world"]), len(cave["world"][0])) for cave in caves])
-    session.check("грот собран из пола, глухих скал и лестницы",
+    session.check("грот собран из пола, глухих скал, лестницы и рудных жил",
           all({tile for row in cave["world"] for tile in row}
-              <= {game.CAVE, game.CAVE_WALL, game.CAVE_EXIT} for cave in caves))
+              <= {game.CAVE, game.CAVE_WALL, game.CAVE_EXIT, game.ORE}
+              for cave in caves))
     session.check("в каждом гроте есть своя лестница на выход",
           all(cave["exit"] is not None
               and cave["world"][cave["exit"][0]][cave["exit"][1]] == game.CAVE_EXIT

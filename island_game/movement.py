@@ -201,6 +201,13 @@ class MovementMixin:
                 self.fish_from_raft()
             return
 
+        # P — плавка: у печи человечек переплавляет руду в слиток
+        # (тратит 1 руду и 1 бревно на огонь). Автоповтор пропускаем.
+        if key == Qt.Key_P:
+            if not event.isAutoRepeat():
+                self.smelt()
+            return
+
         if self.game_over:
             return
 

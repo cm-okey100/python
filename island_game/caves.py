@@ -53,6 +53,7 @@ class CaveMixin:
             "items": self.items,
             "trees": self.trees,
             "rocks": self.rocks,
+            "ores": self.ores,
             "pirates": self.pirates,
             "row": row,
             "col": col,
@@ -63,6 +64,7 @@ class CaveMixin:
         self.items = cave["items"]
         self.trees = {}             # в гроте деревьев нет
         self.rocks = {}             # и скал тоже — камни берут на острове
+        self.ores = cave.get("ores", {})   # а рудные жилы здесь есть
         # Пираты в грот не спускаются, но в пещере может таиться
         # статичный босс (Корешок) — он стоит на месте и хлещёт по лицу
         boss = cave.get("boss")
@@ -117,6 +119,7 @@ class CaveMixin:
         self.items = state["items"]
         self.trees = state["trees"]
         self.rocks = state["rocks"]
+        self.ores = state["ores"]
         self.pirates = state["pirates"]
         self.player_row, self.player_col = state["row"], state["col"]
 

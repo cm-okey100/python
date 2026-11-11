@@ -133,6 +133,12 @@ def run(session):
           == (island_pirate["row"], island_pirate["col"])
           and world.health == game.PLAYER_MAX_HEALTH, world.pirates)
 
+    # Клад ищем до похода за саблей: маршрут к кладу может пролегать
+    # через клетки с бананами, и по дороге они уже попадают в сумку
+    bananas = sorted(spot for spot, item in saber_cave["items"].items()
+                     if item == game.BANANA)
+    session.check("в гроте спрятаны и бананы", bool(bananas), bananas)
+
     session.check("человечек прошёл по гроту к сабле",
           journey.walk_in_cave(saber_spot) is True, journey.position())
     session.check("сабля из клада попала в сумку",
@@ -140,11 +146,8 @@ def run(session):
     session.check("в руках теперь сабля — самое сильное оружие",
           world.weapon_name() == game.SABER, world.weapon_name())
 
-    bananas = sorted(spot for spot, item in saber_cave["items"].items()
-                     if item == game.BANANA)
-    session.check("в гроте спрятаны и бананы", bool(bananas), bananas)
     session.check("человечек собрал бананы в глубине грота",
-          journey.walk_in_cave(bananas[0]) is True
+          bananas and journey.walk_in_cave(bananas[0]) is True
           and world.inventory.get(game.BANANA, 0) >= 1, world.inventory)
 
     # Обратно на остров: человечек подходит к лестнице и шагает на неё

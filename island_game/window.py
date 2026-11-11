@@ -97,6 +97,13 @@ class GameWorld(
         self.cook_timer.setInterval(COOK_TIME_MS)
         self.cook_timer.timeout.connect(self.finish_cooking)
 
+        # Печь гудит так же: руда с бревном плавятся в слиток по таймеру
+        self.smelting = None
+        self.smelt_timer = QTimer(self)
+        self.smelt_timer.setSingleShot(True)
+        self.smelt_timer.setInterval(SMELT_TIME_MS)
+        self.smelt_timer.timeout.connect(self.finish_smelting)
+
         # Анимация пули: летит клетка за клеткой, урон наносится в конце
         self.bullets = []
         self.bullet_timer = QTimer(self)
@@ -126,6 +133,7 @@ class GameWorld(
         self.pirates = build_pirates(self.world)
         self.trees = build_trees(self.world)
         self.rocks = build_rocks(self.world)
+        self.ores = build_ores(self.world)
         self.inventory = {}
 
         # Пещеры — отдельные локации: в каждую ведёт вход-грот на карте,
@@ -156,7 +164,8 @@ class GameWorld(
         self.meals = 0              # сколько раз человечек поел
         self.fish_caught = 0        # сколько рыбы поймано с плота
         self.crafted = 0            # сколько оружия смастерено в мастерской
-        self.cooking = None         # блюдо, которое варится в котелке
+        self.crafting = None         # блюдо, которое варится в котелке
+        self.smelting = None         # руда, которая плавится в печи
         self.game_over = False
         self.won = False
         self.win_reason = ""        # как человечек спасся: сигнальный костёр
@@ -168,6 +177,7 @@ class GameWorld(
         self.attack_ready = True
         self.attack_timer.stop()
         self.cook_timer.stop()      # котелок снимают с огня
+        self.smelt_timer.stop()     # и печь топку глушат
         self.bullets = []           # все пули в полёте исчезают
         self.bullet_timer.stop()
 

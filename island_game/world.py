@@ -418,6 +418,21 @@ def build_rocks(world, plans=None):
     return rocks
 
 
+def build_ores(world):
+    """
+    Собирает рудные жилы с карты: {(строка, столбец): прочность жилы}.
+
+    Жила — это препятствие в гроте: киркой его выбивают втрое быстрее
+    (см. PICKAXE_ROCK_BONUS), а выбитая жила даёт руду. На острове жил
+    нет — руда живёт только в пещерах, поэтому plans не нужен.
+    """
+    ores = {}
+    for row, col, tile in map_cells(world):
+        if tile == ORE:
+            ores[(row, col)] = ORE_STRENGTH
+    return ores
+
+
 def find_start(world):
     """
     Ищет стартовую позицию игрока — домашний остров, клетку START.
@@ -643,6 +658,57 @@ def deep_spots(cave_map, entry, count):
     return deep[:count]
 
 
+def cave_floor_reach(cave_map, entry):
+    """
+    Клетки пола грота (CAVE), достижимые из входа, не заходя на лестницу.
+
+    Связность грота меряется именно по полу: cave_depths и проверки
+    обходят только клетки CAVE, а лестница (CAVE_EXIT) стоит особняком.
+    """
+    seen = {entry}
+    queue = deque([entry])
+
+    while queue:
+        row, col = queue.popleft()
+        for spot in neighbor_tiles(cave_map, row, col, tiles={CAVE}):
+            if spot not in seen:
+                seen.add(spot)
+                queue.append(spot)
+
+    return seen
+
+
+def cave_ore_spots(cave_map, entry, exit_spot, items, count=ORE_PER_CAVE):
+    """
+    Ищет в гроте клетки под рудные жилы и сразу ставит их на карту.
+
+    Жила ложится на пол не ближе CAVE_ORE_MIN_DEPTH шагов от лестницы
+    и не на клетку клада или выхода. Руда не должна перекрыть проход:
+    если после постановки жилы хоть какая-то клетка пола перестаёт
+    быть достижимой из входа, клетка освобождается. Возвращает список
+    клеток (не больше count).
+    """
+    depths = cave_depths(cave_map, entry)
+    blocked = set(items) | {exit_spot}
+    picked = []
+
+    for spot in sorted(depths, key=lambda s: (depths[s], s)):
+        if len(picked) >= count:
+            break
+        if depths[spot] < CAVE_ORE_MIN_DEPTH or spot in blocked:
+            continue
+        was_reachable = cave_floor_reach(cave_map, entry)
+        cave_map[spot[0]][spot[1]] = ORE
+        # Сама жила перестаёт быть проходимой — это законно; важно,
+        # чтобы всё остальное осталось в достижении из входа
+        if cave_floor_reach(cave_map, entry) == was_reachable - {spot}:
+            picked.append(spot)
+        else:
+            cave_map[spot[0]][spot[1]] = CAVE
+
+    return picked
+
+
 def home_caves(world):
     """
     Собирает нарисованные вручную пещеры домашнего архипелага.
@@ -681,11 +747,13 @@ def home_caves(world):
         for spot, item in zip(cave_loot_spots(cave_map), place["loot"]):
             items[spot] = item
 
+        ore_spots = cave_ore_spots(cave_map, entry, exit_spot, items)
         cave = {
             "mouth": mouth,
             "cells": set(chamber),
             "world": cave_map,
             "items": items,
+            "ores": {spot: ORE_STRENGTH for spot in ore_spots},
             "exit": exit_spot,
             "entry": entry,
         }
@@ -736,11 +804,13 @@ def generated_caves(world, plans=None):
         for spot, item in zip(deep_spots(cave_map, entry, len(loot)), loot):
             items[spot] = item
 
+        ore_spots = cave_ore_spots(cave_map, entry, exit_spot, items)
         caves.append({
             "mouth": mouth,
             "cells": set(chamber),
             "world": cave_map,
             "items": items,
+            "ores": {spot: ORE_STRENGTH for spot in ore_spots},
             "exit": exit_spot,
             "entry": entry,
         })
