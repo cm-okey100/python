@@ -67,8 +67,11 @@ WALKABLE = {GRASS, SAND, FIRE, CAVE, CAVE_EXIT}
 LAND_TILES = {GRASS, SAND, TREE, ROCK, FIRE, CAVE}
 
 # Внешний вид человечка
-PLAYER_BODY = QColor(240, 214, 90)
-PLAYER_LINE = QColor(40, 30, 20)
+PLAYER_BODY = QColor(240, 214, 90)   # рубаха
+PLAYER_LINE = QColor(40, 30, 20)     # обводка
+PLAYER_SKIN = QColor(238, 190, 152)  # кожа лица, рук и босых ног
+PLAYER_PANTS = QColor(96, 110, 142)  # штаны
+PLAYER_HAIR = QColor(96, 62, 30)     # волосы
 
 # Предметы, которые можно подобрать и положить в инвентарь
 BANANA = "банан"

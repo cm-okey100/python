@@ -451,28 +451,53 @@ class PaintingMixin:
         painter.restore()
 
     def draw_player(self, painter, screen_row, screen_col):
-        """Рисует иконку человечка."""
+        """
+        Рисует человечка: голова с волосами и глазами, рубаха,
+        руки врозь и босые ноги. Глаза смотрят туда же, куда повёрнут
+        человечек, а стрелка подсказывает направление удара.
+        """
         painter.save()
 
         cx = screen_col * TILE_SIZE + TILE_SIZE // 2
         cy = screen_row * TILE_SIZE + TILE_SIZE // 2
+        drow, dcol = self.facing
 
+        # Ноги: короткие штанины и босые ступни
+        painter.setPen(QPen(PLAYER_PANTS, 4, Qt.SolidLine, Qt.RoundCap))
+        painter.drawLine(QPoint(cx - 3, cy + 5), QPoint(cx - 4, cy + 12))
+        painter.drawLine(QPoint(cx + 3, cy + 5), QPoint(cx + 4, cy + 12))
+        painter.setPen(QPen(PLAYER_SKIN, 3, Qt.SolidLine, Qt.RoundCap))
+        painter.drawLine(QPoint(cx - 4, cy + 13), QPoint(cx - 6, cy + 14))
+        painter.drawLine(QPoint(cx + 4, cy + 13), QPoint(cx + 6, cy + 14))
+
+        # Руки по бокам, кисти — кожа
+        painter.setPen(QPen(PLAYER_BODY, 4, Qt.SolidLine, Qt.RoundCap))
+        painter.drawLine(QPoint(cx - 4, cy - 1), QPoint(cx - 8, cy + 6))
+        painter.drawLine(QPoint(cx + 4, cy - 1), QPoint(cx + 8, cy + 6))
+        painter.setPen(QPen(PLAYER_SKIN, 3, Qt.SolidLine, Qt.RoundCap))
+        painter.drawEllipse(QPoint(cx - 8, cy + 7), 2, 2)
+        painter.drawEllipse(QPoint(cx + 8, cy + 7), 2, 2)
+
+        # Туловище: рубаха с обводкой
         painter.setPen(QPen(PLAYER_LINE, 2))
         painter.setBrush(PLAYER_BODY)
-        painter.drawEllipse(QPoint(cx, cy), TILE_SIZE // 2 - 4,
-                            TILE_SIZE // 2 - 4)
+        painter.drawRoundedRect(QRectF(cx - 6, cy - 4, 12, 11), 4, 4)
 
-        # Голова, туловище, руки и ноги
-        painter.setBrush(PLAYER_LINE)
-        painter.drawEllipse(QPoint(cx, cy - 8), 3, 3)
+        # Голова: лицо, волосы дугой и глаза по направлению взгляда
+        painter.setBrush(PLAYER_SKIN)
+        painter.drawEllipse(QPoint(cx, cy - 10), 6, 6)
+
         painter.setBrush(Qt.NoBrush)
-        painter.drawLine(cx, cy - 4, cx, cy + 6)
-        painter.drawLine(cx - 6, cy, cx + 6, cy)
-        painter.drawLine(cx, cy + 6, cx - 5, cy + 13)
-        painter.drawLine(cx, cy + 6, cx + 5, cy + 13)
+        painter.setPen(QPen(PLAYER_HAIR, 3, Qt.SolidLine, Qt.RoundCap))
+        painter.drawArc(QRectF(cx - 6, cy - 16, 12, 12), 0, 180 * 16)
+
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(PLAYER_LINE)
+        eye_y = cy - 10 + drow
+        painter.drawEllipse(QPoint(cx - 2 + dcol * 2, eye_y), 1, 1)
+        painter.drawEllipse(QPoint(cx + 2 + dcol * 2, eye_y), 1, 1)
 
         # Стрелка, показывающая, куда смотрит человечек (туда же — удар)
-        drow, dcol = self.facing
         tip = QPointF(cx + dcol * (TILE_SIZE // 2 + 2),
                       cy + drow * (TILE_SIZE // 2 + 2))
         base = QPointF(cx + dcol * (TILE_SIZE // 2 - 6),
