@@ -69,6 +69,7 @@ class SaveMixin:
             "player_col": self.player_col,
             "facing": list(self.facing),
             "health": self.health,
+            "hunger": self.hunger,
             "inventory": dict(self.inventory),
             "steps": self.steps,
             "defeated": self.defeated,
@@ -167,6 +168,7 @@ class SaveMixin:
         self.player_col = data["player_col"]
         self.facing = tuple(data["facing"])
         self.health = data["health"]
+        self.hunger = data.get("hunger", HUNGER_MAX)
         self.inventory = dict(data["inventory"])
 
         self.steps = data["steps"]

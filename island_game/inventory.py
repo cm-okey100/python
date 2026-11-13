@@ -143,12 +143,12 @@ class InventoryMixin:
             return "сумка пуста"
 
         if item in DISH_HEAL:
-            return (f"готовое блюдо: съесть (E) — "
-                    f"+{DISH_HEAL[item]} здоровья")
+            return (f"готовое блюдо: съесть (E) — +{DISH_HEAL[item]} "
+                    f"здоровья и сытости")
 
         if item == BANANA:
-            return (f"сырой продукт: съесть (E) — +{RAW_BANANA_HEAL}, "
-                    f"у костра сытнее")
+            return (f"сырой продукт: съесть (E) — +{RAW_BANANA_HEAL} "
+                    f"здоровья и сытости, у костра сытнее")
 
         if item == FISH:
             return "сырой продукт: варят у костра (C)"

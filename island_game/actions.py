@@ -1086,9 +1086,10 @@ class ActionMixin:
         self.take_items({dish: 1})
         heal = DISH_HEAL[dish]
         self.health = min(PLAYER_MAX_HEALTH, self.health + heal)
+        self.hunger = min(HUNGER_MAX, self.hunger + heal)
         self.meals += 1
 
-        self.set_message(f"Съедено: {dish} (+{heal} здоровья). "
+        self.set_message(f"Съедено: {dish} (+{heal} здоровья и сытости). "
                          f"Здоровье: {self.health}/{PLAYER_MAX_HEALTH}.")
         self.update()
         return True
@@ -1100,11 +1101,12 @@ class ActionMixin:
 
         self.take_items({BANANA: 1})
         self.health = min(PLAYER_MAX_HEALTH, self.health + RAW_BANANA_HEAL)
+        self.hunger = min(HUNGER_MAX, self.hunger + RAW_BANANA_HEAL)
         self.meals += 1
 
         self.set_message(f"Сырой банан — так себе еда (+{RAW_BANANA_HEAL} "
-                         f"здоровья). У костра из бананов выйдет сытнее. "
-                         f"Здоровье: {self.health}/{PLAYER_MAX_HEALTH}.")
+                         f"здоровья и сытости). У костра из бананов выйдет "
+                         f"сытнее. Здоровье: {self.health}/{PLAYER_MAX_HEALTH}.")
         self.update()
         return True
 
@@ -1154,6 +1156,35 @@ class ActionMixin:
         self.set_message("В сумке нет еды: поищите бананы под пальмами "
                          "и рыбу на берегу.")
         return False
+
+    def on_hunger_tick(self):
+        """
+        Тик голода: сытость тратится со временем, пока идёт игра.
+
+        Сытость кончилась — человечек слабеет от голода и теряет
+        здоровье, пока не поест. Предупреждаем один раз, когда сытость
+        опускается ниже HUNGER_WARN, и каждый тик на нуле.
+        """
+        if self.game_over:
+            return
+
+        was_hungry = self.hunger < HUNGER_WARN
+        self.hunger = max(0, self.hunger - HUNGER_LOSS)
+
+        if self.hunger <= 0:
+            self.hurt_player(STARVE_DAMAGE,
+                             "Человечек голодает! −1 здоровья. "
+                             "Съешьте банан или блюдо (E).")
+            if self.game_over:
+                # надпись про пиратов тут ни при чём — поправим её
+                self.message = ("Человечек ослаб от голода. Нажмите Esc, "
+                                "чтобы выйти в меню.")
+                self.update()
+        elif self.hunger < HUNGER_WARN and not was_hungry:
+            self.set_message("Человечек проголодался — пора поесть: "
+                             "бананы и блюда восстанавливают сытость.")
+        else:
+            self.update()
 
     def hurt_player(self, amount, message):
         """
@@ -1320,6 +1351,7 @@ class ActionMixin:
         self.won = won
         self.win_reason = reason if won else ""
         self.pirate_timer.stop()
+        self.hunger_timer.stop()
         self.timer.stop()
         self.attack_timer.stop()
         self.cook_timer.stop()

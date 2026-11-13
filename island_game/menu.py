@@ -215,30 +215,31 @@ class MenuWindow(QWidget):
     def _controls_page(self):
         """
         Страница «Управление»: клавиши по разделам, как в настройках
-        Minecraft: слева клавиша, справа — что она делает. Разделы
-        лежат в карточке поверх фона, внизу — кнопка «Назад».
+        Minecraft: слева клавиша-крышка, справа — что она делает.
+        Страница компактная, чтобы помещаться в окно по высоте, — и
+        в обычном, и в развёрнутом на весь экран.
         """
         page = QWidget()
         layout = QVBoxLayout(page)
-        layout.setContentsMargins(50, 26, 50, 26)
+        layout.setContentsMargins(40, 16, 40, 16)
 
         card = QWidget()
         card.setStyleSheet(
             "background-color: rgba(18, 22, 30, 185);"
             " border-radius: 10px;")
         card_layout = QVBoxLayout(card)
-        card_layout.setSpacing(6)
+        card_layout.setSpacing(4)
 
         for title, rows in CONTROLS_SECTIONS:
             header = QLabel(title)
             header.setStyleSheet(
-                f"color: {COLOR_TITLE.name()}; font-size: 15px;"
+                f"color: {COLOR_TITLE.name()}; font-size: 14px;"
                 " font-weight: bold; background: transparent;")
             card_layout.addWidget(header)
 
             grid = QGridLayout()
-            grid.setHorizontalSpacing(12)
-            grid.setVerticalSpacing(3)
+            grid.setHorizontalSpacing(10)
+            grid.setVerticalSpacing(2)
             for number, (key, action) in enumerate(rows):
                 # Клавиша — как клавишная крышка в настройках Minecraft:
                 # рамка, скругление и жирный шрифт
@@ -246,21 +247,23 @@ class MenuWindow(QWidget):
                 key_label.setAlignment(Qt.AlignCenter)
                 key_label.setMinimumWidth(170)
                 key_label.setStyleSheet(
-                    f"color: {COLOR_TEXT.name()}; font-size: 12px;"
+                    f"color: {COLOR_TEXT.name()}; font-size: 11px;"
                     f" font-weight: bold; background: {COLOR_PANEL.name()};"
                     f" border: 1px solid {COLOR_SLOT.name()};"
-                    " border-radius: 5px; padding: 2px 8px;")
+                    " border-radius: 5px; padding: 1px 6px;")
                 action_label = QLabel(action)
                 action_label.setStyleSheet(
-                    f"color: {COLOR_TEXT.name()}; font-size: 13px;"
+                    f"color: {COLOR_TEXT.name()}; font-size: 12px;"
                     " background: transparent;")
                 grid.addWidget(key_label, number, 0,
                                alignment=Qt.AlignRight | Qt.AlignVCenter)
                 grid.addWidget(action_label, number, 1)
             grid.setColumnStretch(1, 1)
             card_layout.addLayout(grid)
-            card_layout.addSpacing(6)
+            card_layout.addSpacing(3)
 
+        # Страница компактная, чтобы помещаться в окно по высоте, — и
+        # в обычном, и в развёрнутом на весь экран виде.
         card.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
         layout.addStretch(1)
         layout.addWidget(card, alignment=Qt.AlignCenter)

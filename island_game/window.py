@@ -84,6 +84,12 @@ class GameWorld(
         self.pirate_timer.setInterval(PIRATE_DELAY_MS)
         self.pirate_timer.timeout.connect(self.on_pirate_timer)
 
+        # Сытость тратится со временем: пока человечек бродит по острову,
+        # ему хочется есть (см. on_hunger_tick)
+        self.hunger_timer = QTimer(self)
+        self.hunger_timer.setInterval(HUNGER_TICK_MS)
+        self.hunger_timer.timeout.connect(self.on_hunger_tick)
+
         # Небольшая пауза между ударами человечка, чтобы бой был честнее
         self.attack_ready = True
         self.attack_timer = QTimer(self)
@@ -161,6 +167,7 @@ class GameWorld(
         self.map_open = False         # развёрнута ли карта (клавиша M)
 
         self.health = PLAYER_MAX_HEALTH
+        self.hunger = HUNGER_MAX      # сытость: падает со временем
         self.defeated = 0
         self.wood_collected = 0
         self.stone_collected = 0    # сколько камней выбито из скал
@@ -181,6 +188,7 @@ class GameWorld(
         self.attack_timer.stop()
         self.cook_timer.stop()      # котелок снимают с огня
         self.smelt_timer.stop()     # и печь топку глушат
+        self.hunger_timer.stop()    # голод ждёт новой партии
         self.bullets = []           # все пули в полёте исчезают
         self.bullet_timer.stop()
 
@@ -193,6 +201,7 @@ class GameWorld(
         self.timer.stop()
         self.message_timer.stop()
         self.pirate_timer.start()
+        self.hunger_timer.start()
 
         # Если предмет лежит прямо под человечком, подбираем его сразу
         self.pick_up()

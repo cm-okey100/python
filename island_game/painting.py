@@ -126,6 +126,14 @@ class PaintingMixin:
         # Панель быстрого доступа как в Minecraft: девять слотов внизу карты
         self.draw_hotbar(painter)
 
+        # Сообщение о событии — плавающая строка над картой: нижней
+        # панели нет, поэтому находки и бой показывают здесь
+        if self.message:
+            painter.setPen(QPen(COLOR_MESSAGE))
+            painter.setFont(QFont("DejaVu Sans", 10, QFont.Bold))
+            painter.drawText(QRectF(10, 8, self.width() - 20, 20),
+                             Qt.AlignLeft | Qt.AlignVCenter, self.message)
+
         # Затемнение и надпись, если пираты одолели человечка
         if self.game_over:
             self.draw_game_over(painter)
@@ -141,9 +149,6 @@ class PaintingMixin:
         # Развёрнутая карта окрестностей поверх мира (клавиша M)
         if self.map_open:
             self.draw_map(painter)
-
-        # Нижняя панель состояния
-        self.draw_panel(painter, VIEW_ROWS * TILE_SIZE)
 
     def draw_item(self, painter, screen_row, screen_col, item):
         """Рисует лежащий на земле предмет: банан, рыбу или оружие."""
@@ -183,14 +188,65 @@ class PaintingMixin:
 
         # Объекты поверх клетки
         if tile == TREE:
-            painter.setBrush(QColor(24, 110, 60))
+            # Энт — дерево-человек: ствол-тело, корни-ноги, ветви-руки
+            # и кудрявая крона-голова с лицом
+            painter.setPen(QPen(QColor(96, 62, 24), 2))
+            painter.setBrush(QColor(150, 100, 54))
+            painter.drawRoundedRect(QRectF(x + 13, y + 13, 14, 18), 4, 4)
+
+            # Ноги-корни
+            painter.setPen(QPen(QColor(96, 62, 24), 3, Qt.SolidLine,
+                                Qt.RoundCap))
+            painter.drawLine(QPoint(x + 17, y + 31), QPoint(x + 15, y + 37))
+            painter.drawLine(QPoint(x + 23, y + 31), QPoint(x + 25, y + 37))
+
+            # Руки-ветви
+            painter.setPen(QPen(QColor(120, 80, 40), 3, Qt.SolidLine,
+                                Qt.RoundCap))
+            painter.drawLine(QPoint(x + 14, y + 17), QPoint(x + 7, y + 23))
+            painter.drawLine(QPoint(x + 26, y + 17), QPoint(x + 33, y + 23))
+
+            # Крона-голова из листвы
             painter.setPen(QPen(QColor(20, 60, 35), 2))
-            painter.drawRect(x + 8, y + 8, TILE_SIZE - 16, TILE_SIZE - 16)
+            painter.setBrush(QColor(24, 110, 60))
+            painter.drawEllipse(QRectF(x + 8, y + 1, 24, 15))
+            painter.drawEllipse(QRectF(x + 5, y + 5, 12, 10))
+            painter.drawEllipse(QRectF(x + 23, y + 5, 12, 10))
+
+            # Лицо энта
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(240, 240, 230))
+            painter.drawEllipse(QPoint(x + 17, y + 9), 2, 2)
+            painter.drawEllipse(QPoint(x + 23, y + 9), 2, 2)
         elif tile == ROCK:
+            # Каменный человек: глыба-тело, голова-валун, руки и ноги
+            # из камня и серьёзное лицо
+            painter.setPen(QPen(QColor(70, 70, 76), 3, Qt.SolidLine,
+                                Qt.RoundCap))
             painter.setBrush(QColor(170, 170, 176))
+
+            # Ноги
+            painter.drawLine(QPoint(x + 15, y + 32), QPoint(x + 14, y + 37))
+            painter.drawLine(QPoint(x + 25, y + 32), QPoint(x + 26, y + 37))
+
+            # Руки
+            painter.drawLine(QPoint(x + 11, y + 18), QPoint(x + 5, y + 24))
+            painter.drawLine(QPoint(x + 29, y + 18), QPoint(x + 35, y + 24))
+
+            # Тело-глыба и голова-валун
             painter.setPen(QPen(QColor(70, 70, 76), 2))
-            painter.drawEllipse(
-                QRectF(x + 6, y + 6, TILE_SIZE - 12, TILE_SIZE - 12))
+            painter.drawRoundedRect(QRectF(x + 10, y + 14, 20, 19), 5, 5)
+            painter.drawEllipse(QRectF(x + 13, y + 3, 14, 12))
+
+            # Трещина на глыбе
+            painter.setPen(QPen(QColor(90, 90, 96), 1))
+            painter.drawLine(QPoint(x + 15, y + 20), QPoint(x + 20, y + 26))
+
+            # Глаза
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(50, 52, 60))
+            painter.drawEllipse(QPoint(x + 17, y + 9), 1, 1)
+            painter.drawEllipse(QPoint(x + 23, y + 9), 1, 1)
         elif tile == FIRE:
             painter.setBrush(QColor(230, 140, 40))
             painter.setPen(QPen(QColor(150, 70, 20), 2))
@@ -246,16 +302,35 @@ class PaintingMixin:
                 step_y = y + 12 + step * 8
                 painter.drawLine(QPoint(x + 12, step_y), QPoint(x + 28, step_y))
         elif tile == ORE:
-            # Рудная жила в гроте: тёмный валун с сине-голубыми кристаллами
-            painter.setBrush(QColor(64, 68, 86))
-            painter.setPen(QPen(QColor(30, 32, 44), 2))
-            painter.drawEllipse(
-                QRectF(x + 5, y + 8, TILE_SIZE - 10, TILE_SIZE - 12))
+            # Рудный человечек: каменное тело с сияющими кристаллами —
+            # кристаллы растут из головы и плеч, как у жилы в скале
+            painter.setPen(QPen(QColor(30, 32, 44), 3, Qt.SolidLine,
+                                Qt.RoundCap))
+            painter.setBrush(QColor(96, 100, 118))
 
+            # Ноги
+            painter.drawLine(QPoint(x + 15, y + 32), QPoint(x + 14, y + 37))
+            painter.drawLine(QPoint(x + 25, y + 32), QPoint(x + 26, y + 37))
+
+            # Руки
+            painter.drawLine(QPoint(x + 11, y + 18), QPoint(x + 5, y + 24))
+            painter.drawLine(QPoint(x + 29, y + 18), QPoint(x + 35, y + 24))
+
+            # Тело и голова
+            painter.setPen(QPen(QColor(30, 32, 44), 2))
+            painter.drawRoundedRect(QRectF(x + 10, y + 14, 20, 19), 5, 5)
+            painter.drawEllipse(QRectF(x + 13, y + 3, 14, 12))
+
+            # Глаза светятся в темноте грота
             painter.setPen(Qt.NoPen)
-            for dx, dy, w, h in ((11, 12, 6, 12), (21, 9, 7, 15),
-                                 (16, 21, 5, 9)):
+            painter.setBrush(QColor(120, 220, 245))
+            painter.drawEllipse(QPoint(x + 17, y + 9), 1, 1)
+            painter.drawEllipse(QPoint(x + 23, y + 9), 1, 1)
+
+            # Кристаллы из головы и плеч
+            for dx, dy, w, h in ((16, -4, 8, 10), (8, 12, 6, 9), (26, 12, 6, 9)):
                 painter.setBrush(QColor(96, 200, 235))
+                painter.setPen(QPen(QColor(30, 32, 44), 1))
                 painter.drawPolygon(QPolygonF([
                     QPointF(x + dx + w / 2, y + dy),
                     QPointF(x + dx, y + dy + h),
@@ -754,6 +829,80 @@ class PaintingMixin:
                              radius * 2, 3, health,
                              SPURT_MINION_HEALTH, SPURT_MINION_HP)
 
+        painter.restore()
+
+    def draw_heart_icon(self, painter, x, y, size, ratio):
+        """
+        Рисует сердечко здоровья, как в Minecraft.
+
+        (x, y) — левый верхний угол, size — размер иконки, ratio —
+        сколько сердца заполнено (0 — пустое тёмное, 1 — целое).
+        """
+        s = size
+        heart = QPainterPath()
+        heart.moveTo(QPointF(x + s * 0.5, y + s * 0.92))
+        heart.lineTo(QPointF(x + s * 0.06, y + s * 0.45))
+        heart.cubicTo(QPointF(x - s * 0.02, y + s * 0.12),
+                      QPointF(x + s * 0.34, y - s * 0.04),
+                      QPointF(x + s * 0.5, y + s * 0.22))
+        heart.cubicTo(QPointF(x + s * 0.66, y - s * 0.04),
+                      QPointF(x + s * 1.02, y + s * 0.12),
+                      QPointF(x + s * 0.94, y + s * 0.45))
+        heart.closeSubpath()
+
+        painter.setPen(QPen(QColor(56, 20, 20), 1.4))
+        painter.setBrush(QColor(66, 26, 26))
+        painter.drawPath(heart)
+
+        if ratio > 0:
+            painter.save()
+            painter.setClipRect(QRectF(x - 1, y - 1, s * ratio + 1, s + 2))
+            painter.setBrush(QColor(212, 48, 48))
+            painter.drawPath(heart)
+            painter.restore()
+
+    def draw_hunger_icon(self, painter, x, y, size, ratio):
+        """
+        Рисует окорочок сытости, как в Minecraft.
+
+        (x, y) — левый верхний угол, size — размер иконки, ratio —
+        сколько окорочка съедено (0 — пустой тёмный, 1 — целый).
+        """
+        s = size
+
+        painter.save()
+        painter.setPen(QPen(QColor(70, 42, 24), 1.2))
+
+        # Мясо — овал
+        meat = QRectF(x + s * 0.08, y + s * 0.12, s * 0.58, s * 0.62)
+        painter.setBrush(QColor(86, 52, 30))
+        painter.drawEllipse(meat)
+
+        # Косточка — светлая, с двумя шариками на конце
+        painter.setPen(QPen(QColor(96, 88, 76), max(1.0, s * 0.14),
+                            Qt.SolidLine, Qt.RoundCap))
+        painter.drawLine(QPointF(x + s * 0.55, y + s * 0.55),
+                         QPointF(x + s * 0.82, y + s * 0.82))
+        painter.setBrush(QColor(238, 232, 220))
+        painter.setPen(QPen(QColor(120, 112, 98), 1))
+        painter.drawEllipse(QPointF(x + s * 0.84, y + s * 0.78), s * 0.12, s * 0.12)
+        painter.drawEllipse(QPointF(x + s * 0.78, y + s * 0.86), s * 0.12, s * 0.12)
+
+        if ratio > 0:
+            painter.setClipRect(QRectF(x - 1, y - 1, s * ratio + 1, s + 2))
+            painter.setPen(QPen(QColor(70, 42, 24), 1.2))
+            painter.setBrush(QColor(198, 118, 56))
+            painter.drawEllipse(meat)
+            painter.setPen(QPen(QColor(238, 232, 220), max(1.0, s * 0.14),
+                                Qt.SolidLine, Qt.RoundCap))
+            painter.drawLine(QPointF(x + s * 0.55, y + s * 0.55),
+                             QPointF(x + s * 0.82, y + s * 0.82))
+            painter.setBrush(QColor(238, 232, 220))
+            painter.setPen(QPen(QColor(120, 112, 98), 1))
+            painter.drawEllipse(QPointF(x + s * 0.84, y + s * 0.78),
+                                s * 0.12, s * 0.12)
+            painter.drawEllipse(QPointF(x + s * 0.78, y + s * 0.86),
+                                s * 0.12, s * 0.12)
         painter.restore()
 
     def draw_health_bar(self, painter, x, y, width, height,
@@ -2306,6 +2455,25 @@ class PaintingMixin:
                 painter.setBrush(Qt.NoBrush)
                 painter.drawRect(x - 2, top - 2, size + 4, size + 4)
 
+        # Сердца и окорочка — как в Minecraft: десять сердец слева
+        # (каждое по 10 здоровья) и десять окорочков справа (каждый
+        # по 10 сытости). Пустые иконки темные, недоеденные наполовину.
+        # Шкалы опыта нет — прогресс в игре меряют находки, а не очки.
+        icon = 16
+        gap = 2
+        row_y = top - 47
+        for i in range(10):
+            ratio = min(max(self.health - i * 10, 0), 10) / 10.0
+            self.draw_heart_icon(painter, left + 2 + i * (icon + gap),
+                                 row_y, icon, ratio)
+        hunger_w = 10 * (icon + gap) - gap
+        for i in range(10):
+            ratio = min(max(self.hunger - i * 10, 0), 10) / 10.0
+            self.draw_hunger_icon(painter,
+                                  left + width - 2 - hunger_w
+                                  + i * (icon + gap),
+                                  row_y, icon, ratio)
+
         # Название выбранного предмета всплывает над панелью
         painter.setFont(QFont("DejaVu Sans", 10, QFont.Bold))
         painter.setPen(QPen(COLOR_HOTBAR_FRAME))
@@ -2496,105 +2664,5 @@ class PaintingMixin:
         painter.setFont(QFont("DejaVu Sans", 10))
         painter.drawText(QPoint(30, VIEW_ROWS * TILE_SIZE - 24),
                          self.craft_hint())
-
-        painter.restore()
-
-    def draw_panel(self, painter, top_y):
-        """
-        Рисует нижнюю панель: здоровье, оружие, инвентарь и сообщение.
-
-        Заголовок панели говорит, в какой локации человечек: на карте
-        архипелага или в отдельной локации — пещере. Там же меняются
-        и подсказки: в гроте напоминают про факел и лестницу на выход.
-        """
-        painter.save()
-
-        painter.setPen(Qt.NoPen)
-        painter.setBrush(COLOR_PANEL)
-        painter.drawRect(0, top_y, self.width(), self.height() - top_y)
-
-        painter.setBrush(Qt.NoBrush)
-
-        # Заголовок: где человечек — на архипелаге или в пещере
-        painter.setPen(QPen(COLOR_TITLE))
-        painter.setFont(QFont("DejaVu Sans", 11, QFont.Bold))
-        painter.drawText(QPoint(14, top_y + 24),
-                         f"{self.location_title()} — шаг 12: живая карта, "
-                         f"островов {self.island_count}, "
-                         f"пещер {self.cave_count}")
-
-        # Здоровье человечка: число и цветная полоска
-        painter.setPen(QPen(COLOR_TEXT))
-        painter.setFont(QFont("DejaVu Sans", 10))
-
-        health_label = f"Здоровье: {self.health}/{PLAYER_MAX_HEALTH}"
-        painter.drawText(QPoint(14, top_y + 48), health_label)
-
-        bar_x = 14 + painter.fontMetrics().horizontalAdvance(health_label) + 14
-        self.draw_health_bar(painter, bar_x, top_y + 39, 180, 12,
-                             self.health, PLAYER_MAX_HEALTH)
-
-        # Оружие в руках человечка, пираты и где человечек сейчас
-        if self.in_cave:
-            pirates_label = "Пираты ждут снаружи"
-        else:
-            pirates_label = f"Пиратов на карте: {len(self.pirates)}"
-
-        painter.drawText(QPoint(14, top_y + 70),
-                         f"Оружие: {self.weapon_name()} "
-                         f"(урон {self.attack_damage()})    "
-                         f"{pirates_label}    "
-                         f"Позиция: ({self.player_col}, {self.player_row})    "
-                         f"Шагов: {self.steps}    "
-                         f"Плот: {self.raft_state_text()}")
-
-        # Сумка и панель быстрого доступа: что выбрано и сколько занято,
-        # а рядом — размер карты: она растёт, пока человечек ищет путь
-        painter.drawText(QPoint(14, top_y + 98),
-                         f"Панель быстрого доступа — {self.hotbar_slot_text()}"
-                         f"    Сумка: {len(self.inventory_order())}"
-                         f"/{INVENTORY_SLOTS}"
-                         f"    Карта: {self.map_text()}")
-
-        # Сколько брёвен собрано и на что их уже хватает
-        painter.drawText(QPoint(14, top_y + 126), self.wood_progress_text())
-
-        # Готовка: что можно сварить у костра и сколько блюд уже готово
-        painter.drawText(QPoint(14, top_y + 148),
-                         f"Кухня: {self.kitchen_text()}")
-
-        # Мастерская: что можно смастерить из материалов (клавиша K)
-        painter.drawText(QPoint(14, top_y + 170),
-                         f"Мастерская: {self.craft_text()}")
-
-        # Сообщение о событии или подсказка по управлению:
-        # в пещере подсказки другие — там темно и выход ищут по лестнице
-        if self.message:
-            painter.setPen(QPen(COLOR_MESSAGE))
-            painter.drawText(QPoint(14, top_y + 192), self.message)
-        elif self.in_cave:
-            painter.setPen(QPen(COLOR_HINT))
-            painter.drawText(QPoint(14, top_y + 192), self.cave_hint())
-        else:
-            painter.setPen(QPen(COLOR_HINT))
-            painter.drawText(QPoint(14, top_y + 192),
-                             f"1..9, колесо мыши или щелчок — слот панели, "
-                             f"E — сумка, ПКМ — использовать.    "
-                             f"K — мастерская: из брёвен, палок и камней "
-                             f"мастерят оружие.")
-
-        # Подсказка про плот: он же лодка, поэтому на нём и рыбачат,
-        # и перебираются на другие острова. Заодно напоминание, что карта
-        # растёт: с любого её края появляются новые острова и пещеры
-        painter.setPen(QPen(COLOR_HINT))
-        if self.in_cave:
-            painter.drawText(QPoint(14, top_y + 214), self.cave_key_hint())
-        else:
-            painter.drawText(QPoint(14, top_y + 214),
-                             f"ЛКМ — удар в курсор, Space / F — рубить, "
-                             f"B — плот или костёр, C — котелок, "
-                             f"G — рыбачить.    Q — выбросить предмет.    "
-                             f"Карта растёт во все стороны.    "
-                             f"Esc — в меню")
 
         painter.restore()

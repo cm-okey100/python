@@ -237,6 +237,35 @@ def run(session):
     session.check("здоровье вернулось к максимуму",
           session.world.health == game.PLAYER_MAX_HEALTH, session.world.health)
 
+    # Голод: сытость падает с тиками, еда её восстанавливает,
+    # а на пустом желудке здоровье тоже падает.
+    session.world.reset_game()
+    session.check("сытость полная в начале",
+                  session.world.hunger == game.HUNGER_MAX)
+    session.world.on_hunger_tick()
+    session.check("сытость падает с каждым тиком",
+                  session.world.hunger == game.HUNGER_MAX - game.HUNGER_LOSS)
+
+    session.world.hunger = 30
+    session.world.health = 50
+    session.world.inventory[game.BAKED_BANANA] = 1
+    session.world.eat_dish(game.BAKED_BANANA)
+    session.check("еда восстановила и здоровье, и сытость",
+                  session.world.hunger == 30 + game.DISH_HEAL[game.BAKED_BANANA]
+                  and session.world.health == 50 + game.DISH_HEAL[game.BAKED_BANANA],
+                  (session.world.hunger, session.world.health))
+
+    session.world.reset_game()
+    session.world.hunger = 1
+    session.world.on_hunger_tick()
+    session.check("на пустом желудке здоровье падает",
+                  session.world.hunger == 0
+                  and session.world.health
+                  == game.PLAYER_MAX_HEALTH - game.STARVE_DAMAGE,
+                  (session.world.hunger, session.world.health))
+    session.check("о голоде сказали прямо",
+                  "голодает" in session.world.message, session.world.message)
+
     # Отрисовка: сначала котелок кипит на костре, потом блюдо лежит в сумке
     session.paint_errors.clear()
     session.world.reset_game()

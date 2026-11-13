@@ -55,6 +55,7 @@ def run(session):
     world.world[tree_spot[0]][tree_spot[1]] = game.GRASS
     world.trees.pop(tree_spot)
     world.inventory[game.LOG] = 2
+    world.hunger = 42
     world.pirates = [{"row": 60, "col": 70, "health": 13}]
     _press(world, Qt.Key_F5)
     session.check("F5 пишет сохранение", os.path.exists(saves.SAVE_PATH))
@@ -66,6 +67,7 @@ def run(session):
     session.check("F9 загружает сохранение",
                   world.health == 67 and world.inventory.get(game.BANANA) == 3,
                   (world.health, world.inventory))
+    session.check("сытость вернулась из сохранения", world.hunger == 42)
     session.check("позиция и взгляд вернулись",
                   (world.player_row, world.player_col) == (56, 58)
                   and world.facing == (-1, 0))

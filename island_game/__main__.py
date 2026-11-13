@@ -27,7 +27,9 @@ def main():
     app.setQuitOnLastWindowClosed(False)
 
     menu = MenuWindow()
-    menu.show()
+    # Меню открывается во весь экран: так страница управления всегда
+    # помещается по высоте, а кнопка «Назад» не уходит за нижний край
+    menu.showMaximized()
 
     return app.exec_()
 
