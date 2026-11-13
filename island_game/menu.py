@@ -240,16 +240,22 @@ class MenuWindow(QWidget):
             grid.setHorizontalSpacing(12)
             grid.setVerticalSpacing(3)
             for number, (key, action) in enumerate(rows):
+                # Клавиша — как клавишная крышка в настройках Minecraft:
+                # рамка, скругление и жирный шрифт
                 key_label = QLabel(key)
-                key_label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+                key_label.setAlignment(Qt.AlignCenter)
+                key_label.setMinimumWidth(170)
                 key_label.setStyleSheet(
-                    f"color: {COLOR_MESSAGE.name()}; font-size: 13px;"
-                    " font-weight: bold; background: transparent;")
+                    f"color: {COLOR_TEXT.name()}; font-size: 12px;"
+                    f" font-weight: bold; background: {COLOR_PANEL.name()};"
+                    f" border: 1px solid {COLOR_SLOT.name()};"
+                    " border-radius: 5px; padding: 2px 8px;")
                 action_label = QLabel(action)
                 action_label.setStyleSheet(
                     f"color: {COLOR_TEXT.name()}; font-size: 13px;"
                     " background: transparent;")
-                grid.addWidget(key_label, number, 0)
+                grid.addWidget(key_label, number, 0,
+                               alignment=Qt.AlignRight | Qt.AlignVCenter)
                 grid.addWidget(action_label, number, 1)
             grid.setColumnStretch(1, 1)
             card_layout.addLayout(grid)
