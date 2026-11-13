@@ -83,6 +83,12 @@ def run(session):
     world.map_open = False
 
     # 5) Отрисовка: иконка карты, карта архипелага и грота без ошибок.
+    # Плот на карте стоит коричневой меткой.
+    row, col = world.player_row, world.player_col
+    if world.world[row][col + 1] not in game.WALKABLE:
+        world.world[row][col + 1] = game.SAND
+    world.world[row][col + 1] = game.RAFT
+    world.raft_spot = (row, col + 1)
     before_icons = len(session.paint_errors)
     pixmap = QPixmap(48, 48)
     pixmap.fill()
@@ -92,11 +98,14 @@ def run(session):
     session.check("иконка карты рисуется без ошибок",
                   len(session.paint_errors) == before_icons)
 
+    world.inventory = {game.MAP: 1}
+    world.toggle_map()
     before_map = len(session.paint_errors)
     pixmap = QPixmap(world.size())
     world.render(pixmap)
-    session.check("карта архипелага рисуется без ошибок",
+    session.check("карта архипелага с плотом и компасом рисуется без ошибок",
                   len(session.paint_errors) == before_map)
+    world.map_open = False
 
     cave = next(c for c in world.caves
                 if "boss" not in c and "spurt" not in c)

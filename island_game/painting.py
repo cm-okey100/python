@@ -2175,12 +2175,33 @@ class PaintingMixin:
         for pirate in self.pirates:
             mark(pirate["row"], pirate["col"], PIRATE_BODY, 3)
 
+        # Плот ждёт у берега — отметим, чтобы не потерять
+        if self.raft_spot is not None:
+            mark(self.raft_spot[0], self.raft_spot[1], WOOD_COLOR, 3)
+
         # Остальные пещеры отмечены тёмной точкой у входа
         for cave in self.caves:
             if cave.get("boss", {}).get("kind") == "guard":
                 continue
             mark(cave["mouth"][0], cave["mouth"][1],
                  QColor(30, 26, 40), 2)
+
+        # Компас в правом верхнем углу карты: куда север, юг, запад и восток
+        compass_x = left + width - 16
+        compass_y = top - 18
+        painter.setPen(QPen(COLOR_HINT))
+        painter.setFont(QFont("DejaVu Sans", 8, QFont.Bold))
+        painter.drawEllipse(QPoint(compass_x, compass_y), 11, 11)
+        painter.drawLine(QPoint(compass_x, compass_y - 7),
+                         QPoint(compass_x, compass_y - 1))
+        painter.drawText(QRectF(compass_x - 8, compass_y - 24, 16, 12),
+                         Qt.AlignCenter, "N")
+        painter.drawText(QRectF(compass_x - 8, compass_y + 12, 16, 12),
+                         Qt.AlignCenter, "S")
+        painter.drawText(QRectF(compass_x - 26, compass_y - 6, 16, 12),
+                         Qt.AlignRight | Qt.AlignVCenter, "W")
+        painter.drawText(QRectF(compass_x + 10, compass_y - 6, 16, 12),
+                         Qt.AlignLeft | Qt.AlignVCenter, "E")
 
         # Пещера Стража отмечена на карте черепом: туда идут за
         # сигнальной ракетницей
@@ -2224,7 +2245,7 @@ class PaintingMixin:
         painter.drawText(QRectF(left - 10, top + height + 6, width + 20, 16),
                          Qt.AlignCenter,
                          "● вы   ● пираты   ● лагерь   ● пещеры   "
-                         "☠ Страж   ⌂ деревня   M или Esc — убрать")
+                         "☠ Страж   ⌂ деревня   ● плот   M — убрать")
 
         painter.restore()
 
