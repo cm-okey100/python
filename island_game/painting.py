@@ -87,13 +87,21 @@ class PaintingMixin:
                     self.draw_pirate(painter, pirate_row, pirate_col,
                                      pirate["health"])
 
+            # Жители деревни: мирные, по ним не бьют — с ними торгуют
+            for villager in self.villagers:
+                villager_row = villager["row"] - origin_row
+                villager_col = villager["col"] - origin_col
+                if 0 <= villager_row < VIEW_ROWS and 0 <= villager_col < VIEW_COLS:
+                    self.draw_villager(painter, villager_row, villager_col)
+
         # Босс грота (Корешок): стоит внутри, поэтому рисуется и в гроте
         boss = self.cave_boss()
         if boss is not None:
             boss_row = boss["row"] - origin_row
             boss_col = boss["col"] - origin_col
             if 0 <= boss_row < VIEW_ROWS and 0 <= boss_col < VIEW_COLS:
-                self.draw_boss(painter, boss_row, boss_col, boss["health"])
+                self.draw_boss(painter, boss_row, boss_col,
+                               boss["health"], boss.get("kind"))
 
         # Иконка человечка
         self.draw_player(painter,
@@ -293,6 +301,23 @@ class PaintingMixin:
                 plank_x = x + 2 + part * (TILE_SIZE - 4) / 3.0
                 painter.drawLine(QPointF(plank_x, y + 2),
                                  QPointF(plank_x, y + TILE_SIZE - 2))
+        elif tile == HUT:
+            # Хижина жителя: стены, соломенная крыша и тёмная дверь
+            painter.setBrush(QColor(172, 136, 88))
+            painter.setPen(QPen(QColor(96, 68, 40), 2))
+            painter.drawRect(x + 6, y + 16, TILE_SIZE - 12, TILE_SIZE - 20)
+
+            roof = QPolygonF([
+                QPoint(x + 2, y + 18),
+                QPoint(x + TILE_SIZE - 2, y + 18),
+                QPoint(x + TILE_SIZE // 2, y + 4),
+            ])
+            painter.setBrush(QColor(196, 160, 84))
+            painter.drawPolygon(roof)
+
+            painter.setBrush(QColor(60, 44, 30))
+            painter.setPen(Qt.NoPen)
+            painter.drawRect(x + 16, y + 24, 8, 12)
 
         painter.restore()
 
@@ -454,6 +479,66 @@ class PaintingMixin:
 
         painter.restore()
 
+    def draw_humanoid(self, painter, cx, cy, shirt, pants, hair,
+                      skin=None, scale=1.0, look=None):
+        """
+        Базовый человечек: голова с волосами и глазами, рубаха,
+        руки врозь, штаны и босые ноги. На нём нарисованы все люди
+        игры: человечек, пираты, жители деревни и даже боссы.
+
+        (cx, cy) — центр клетки, scale — размер фигуры (у боссов
+        больше), look — направление взгляда (глаза смотрят туда же).
+        """
+        if skin is None:
+            skin = PLAYER_SKIN
+        s = scale
+
+        # Ноги: короткие штанины и босые ступни
+        painter.setPen(QPen(pants, 4 * s, Qt.SolidLine, Qt.RoundCap))
+        painter.drawLine(QPointF(cx - 3 * s, cy + 5 * s),
+                         QPointF(cx - 4 * s, cy + 12 * s))
+        painter.drawLine(QPointF(cx + 3 * s, cy + 5 * s),
+                         QPointF(cx + 4 * s, cy + 12 * s))
+        painter.setPen(QPen(skin, 3 * s, Qt.SolidLine, Qt.RoundCap))
+        painter.drawLine(QPointF(cx - 4 * s, cy + 13 * s),
+                         QPointF(cx - 6 * s, cy + 14 * s))
+        painter.drawLine(QPointF(cx + 4 * s, cy + 13 * s),
+                         QPointF(cx + 6 * s, cy + 14 * s))
+
+        # Руки по бокам, кисти — кожа
+        painter.setPen(QPen(shirt, 4 * s, Qt.SolidLine, Qt.RoundCap))
+        painter.drawLine(QPointF(cx - 4 * s, cy - 1 * s),
+                         QPointF(cx - 8 * s, cy + 6 * s))
+        painter.drawLine(QPointF(cx + 4 * s, cy - 1 * s),
+                         QPointF(cx + 8 * s, cy + 6 * s))
+        painter.setPen(QPen(skin, 3 * s, Qt.SolidLine, Qt.RoundCap))
+        painter.drawEllipse(QPointF(cx - 8 * s, cy + 7 * s), 2 * s, 2 * s)
+        painter.drawEllipse(QPointF(cx + 8 * s, cy + 7 * s), 2 * s, 2 * s)
+
+        # Туловище: рубаха с обводкой
+        painter.setPen(QPen(PLAYER_LINE, 2))
+        painter.setBrush(shirt)
+        painter.drawRoundedRect(QRectF(cx - 6 * s, cy - 4 * s,
+                                       12 * s, 11 * s), 4 * s, 4 * s)
+
+        # Голова: лицо и волосы дугой
+        painter.setBrush(skin)
+        painter.drawEllipse(QPointF(cx, cy - 10 * s), 6 * s, 6 * s)
+        painter.setBrush(Qt.NoBrush)
+        painter.setPen(QPen(hair, 3 * s, Qt.SolidLine, Qt.RoundCap))
+        painter.drawArc(QRectF(cx - 6 * s, cy - 16 * s, 12 * s, 12 * s),
+                        0, 180 * 16)
+
+        # Глаза — по направлению взгляда, если оно задано
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(PLAYER_LINE)
+        drow, dcol = look if look is not None else (0, 0)
+        eye_y = cy - 10 * s + drow
+        painter.drawEllipse(QPointF(cx - 2 * s + dcol * 2 * s, eye_y),
+                            max(1.0, s), max(1.0, s))
+        painter.drawEllipse(QPointF(cx + 2 * s + dcol * 2 * s, eye_y),
+                            max(1.0, s), max(1.0, s))
+
     def draw_player(self, painter, screen_row, screen_col):
         """
         Рисует человечка: голова с волосами и глазами, рубаха,
@@ -466,40 +551,8 @@ class PaintingMixin:
         cy = screen_row * TILE_SIZE + TILE_SIZE // 2
         drow, dcol = self.facing
 
-        # Ноги: короткие штанины и босые ступни
-        painter.setPen(QPen(PLAYER_PANTS, 4, Qt.SolidLine, Qt.RoundCap))
-        painter.drawLine(QPoint(cx - 3, cy + 5), QPoint(cx - 4, cy + 12))
-        painter.drawLine(QPoint(cx + 3, cy + 5), QPoint(cx + 4, cy + 12))
-        painter.setPen(QPen(PLAYER_SKIN, 3, Qt.SolidLine, Qt.RoundCap))
-        painter.drawLine(QPoint(cx - 4, cy + 13), QPoint(cx - 6, cy + 14))
-        painter.drawLine(QPoint(cx + 4, cy + 13), QPoint(cx + 6, cy + 14))
-
-        # Руки по бокам, кисти — кожа
-        painter.setPen(QPen(PLAYER_BODY, 4, Qt.SolidLine, Qt.RoundCap))
-        painter.drawLine(QPoint(cx - 4, cy - 1), QPoint(cx - 8, cy + 6))
-        painter.drawLine(QPoint(cx + 4, cy - 1), QPoint(cx + 8, cy + 6))
-        painter.setPen(QPen(PLAYER_SKIN, 3, Qt.SolidLine, Qt.RoundCap))
-        painter.drawEllipse(QPoint(cx - 8, cy + 7), 2, 2)
-        painter.drawEllipse(QPoint(cx + 8, cy + 7), 2, 2)
-
-        # Туловище: рубаха с обводкой
-        painter.setPen(QPen(PLAYER_LINE, 2))
-        painter.setBrush(PLAYER_BODY)
-        painter.drawRoundedRect(QRectF(cx - 6, cy - 4, 12, 11), 4, 4)
-
-        # Голова: лицо, волосы дугой и глаза по направлению взгляда
-        painter.setBrush(PLAYER_SKIN)
-        painter.drawEllipse(QPoint(cx, cy - 10), 6, 6)
-
-        painter.setBrush(Qt.NoBrush)
-        painter.setPen(QPen(PLAYER_HAIR, 3, Qt.SolidLine, Qt.RoundCap))
-        painter.drawArc(QRectF(cx - 6, cy - 16, 12, 12), 0, 180 * 16)
-
-        painter.setPen(Qt.NoPen)
-        painter.setBrush(PLAYER_LINE)
-        eye_y = cy - 10 + drow
-        painter.drawEllipse(QPoint(cx - 2 + dcol * 2, eye_y), 1, 1)
-        painter.drawEllipse(QPoint(cx + 2 + dcol * 2, eye_y), 1, 1)
+        self.draw_humanoid(painter, cx, cy, PLAYER_BODY, PLAYER_PANTS,
+                           PLAYER_HAIR, look=(drow, dcol))
 
         # Стрелка, показывающая, куда смотрит человечек (туда же — удар)
         tip = QPointF(cx + dcol * (TILE_SIZE // 2 + 2),
@@ -537,26 +590,33 @@ class PaintingMixin:
             painter.drawEllipse(center, 4, 4)
         painter.restore()
 
+    def draw_villager(self, painter, screen_row, screen_col):
+        """Рисует жителя деревни: мирный человек в синей рясе с корзинкой."""
+        painter.save()
+
+        cx = screen_col * TILE_SIZE + TILE_SIZE // 2
+        cy = screen_row * TILE_SIZE + TILE_SIZE // 2
+
+        self.draw_humanoid(painter, cx, cy, QColor(96, 128, 160),
+                           QColor(70, 82, 104), QColor(96, 128, 160))
+
+        # Корзинка с товаром
+        painter.setBrush(QColor(170, 124, 72))
+        painter.setPen(QPen(QColor(110, 80, 44), 1))
+        painter.drawRect(QRectF(cx + 6, cy + 2, 7, 6))
+
+        painter.restore()
+
     def draw_pirate(self, painter, screen_row, screen_col, health):
-        """Рисует пирата: красный человечек с банданой и полоской здоровья."""
+        """Рисует пирата: человек в красной рубахе с банданой и саблей."""
         painter.save()
 
         cx = screen_col * TILE_SIZE + TILE_SIZE // 2
         cy = screen_row * TILE_SIZE + TILE_SIZE // 2
         radius = TILE_SIZE // 2 - 4
 
-        # Туловище пирата
-        painter.setPen(QPen(PIRATE_DARK, 2))
-        painter.setBrush(PIRATE_BODY)
-        painter.drawEllipse(QPoint(cx, cy), radius, radius)
-
-        # Бандана и глаза
-        painter.setPen(Qt.NoPen)
-        painter.setBrush(PIRATE_DARK)
-        painter.drawRect(cx - radius, cy - radius + 2, radius * 2, 5)
-        painter.setBrush(QColor(245, 240, 230))
-        painter.drawEllipse(QPoint(cx - 4, cy + 1), 2, 2)
-        painter.drawEllipse(QPoint(cx + 4, cy + 1), 2, 2)
+        self.draw_humanoid(painter, cx, cy, PIRATE_BODY,
+                           QColor(58, 62, 84), PIRATE_DARK)
 
         # Сабля в руке
         painter.setPen(QPen(STEEL_COLOR, 3, Qt.SolidLine, Qt.RoundCap))
@@ -568,32 +628,35 @@ class PaintingMixin:
 
         painter.restore()
 
-    def draw_boss(self, painter, screen_row, screen_col, health):
+    def draw_boss(self, painter, screen_row, screen_col, health, kind=None):
         """
-        Рисует статичного босса грота Корешка: зелёный куст-росток,
-        корень-хлыст, которым он хлещёт по лицу, и полоска здоровья.
+        Рисует статичного босса грота человеком: зелёный Корешок
+        или фиолетовый Страж (судя по kind), с хлыстом и полоской
+        здоровья.
         """
         painter.save()
+
+        if kind == "guard":
+            body, dark, hp_color = GUARD_BOSS_BODY, GUARD_BOSS_DARK, GUARD_BOSS_HP
+            max_health = GUARD_BOSS_HEALTH
+        else:
+            body, dark, hp_color = SPROUT_BOSS_BODY, SPROUT_BOSS_DARK, SPROUT_BOSS_HP
+            max_health = SPROUT_BOSS_HEALTH
 
         cx = screen_col * TILE_SIZE + TILE_SIZE // 2
         cy = screen_row * TILE_SIZE + TILE_SIZE // 2
         radius = TILE_SIZE // 2 - 3
 
-        # Зелёное тело босса
-        painter.setPen(QPen(SPROUT_BOSS_DARK, 2))
-        painter.setBrush(SPROUT_BOSS_BODY)
-        painter.drawEllipse(QPoint(cx, cy), radius, radius)
+        # Босс — большой человек цвета своей стихии
+        self.draw_humanoid(painter, cx, cy, body, dark, dark,
+                           skin=body, scale=1.2)
 
-        # Листья на макушке — он ведь росток
-        painter.setPen(Qt.NoPen)
-        painter.setBrush(SPROUT_BOSS_DARK)
-        painter.drawEllipse(QPoint(cx - 4, cy - radius + 5), 4, 6)
-        painter.drawEllipse(QPoint(cx + 4, cy - radius + 5), 4, 6)
-
-        # Глаза
-        painter.setBrush(QColor(245, 240, 230))
-        painter.drawEllipse(QPoint(cx - 4, cy), 2, 2)
-        painter.drawEllipse(QPoint(cx + 4, cy), 2, 2)
+        # Листья на макушке — у Корешка они вместо волос
+        if kind != "guard":
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(dark)
+            painter.drawEllipse(QPoint(cx - 4, cy - radius + 5), 4, 6)
+            painter.drawEllipse(QPoint(cx + 4, cy - radius + 5), 4, 6)
 
         # Корень-хлыст, которым босс бьёт
         painter.setPen(QPen(WOOD_COLOR, 3, Qt.SolidLine, Qt.RoundCap))
@@ -601,8 +664,7 @@ class PaintingMixin:
 
         # Полоска здоровья босса
         self.draw_health_bar(painter, cx - radius, screen_row * TILE_SIZE + 3,
-                             radius * 2, 4, health, SPROUT_BOSS_HEALTH,
-                             SPROUT_BOSS_HP)
+                             radius * 2, 4, health, max_health, hp_color)
 
         painter.restore()
 
@@ -637,8 +699,8 @@ class PaintingMixin:
 
     def draw_spurt(self, painter, screen_row, screen_col, health):
         """
-        Рисует главаря Спута: румяно-красный кальмар с щупальцами,
-        клешнёй и полоской здоровья.
+        Рисует главаря Спута: огненный человек с пламенем на макушке
+        и клешнёй, с полоской здоровья.
         """
         painter.save()
 
@@ -646,38 +708,21 @@ class PaintingMixin:
         cy = screen_row * TILE_SIZE + TILE_SIZE // 2
         radius = TILE_SIZE // 2 - 4
 
-        # Щупальца — ниже туловища, за ним, поэтому рисуем их первыми
-        painter.setPen(QPen(SPURT_DARK, 3, Qt.SolidLine, Qt.RoundCap))
-        for offset in (-8, -4, 0, 4, 8):
-            painter.drawLine(QPointF(cx + offset, cy + radius - 4),
-                             QPointF(cx + offset * 1.3, cy + radius + 6))
-
-        # Румяно-красное туловище кальмара
-        painter.setPen(QPen(SPURT_DARK, 2))
-        painter.setBrush(SPURT_BODY)
-        painter.drawEllipse(QPoint(cx, cy), radius, radius)
+        # Огненное тело главаря
+        self.draw_humanoid(painter, cx, cy, SPURT_BODY, SPURT_DARK,
+                           SPURT_DARK, skin=SPURT_BODY)
 
         # Огонёк на макушке — он ведь огненный
         painter.setPen(Qt.NoPen)
         painter.setBrush(QColor(255, 200, 80))
-        painter.drawEllipse(QPoint(cx, cy - radius), 4, 6)
+        painter.drawEllipse(QPoint(cx, cy - 16), 4, 6)
         painter.setBrush(QColor(255, 120, 60))
-        painter.drawEllipse(QPoint(cx, cy - radius + 2), 2, 4)
-
-        # Глаза
-        painter.setBrush(QColor(245, 240, 230))
-        painter.drawEllipse(QPoint(cx - 5, cy), 3, 3)
-        painter.drawEllipse(QPoint(cx + 5, cy), 3, 3)
-        painter.setBrush(QColor(20, 20, 20))
-        painter.drawEllipse(QPoint(cx - 5, cy), 1, 1)
-        painter.drawEllipse(QPoint(cx + 5, cy), 1, 1)
+        painter.drawEllipse(QPoint(cx, cy - 14), 2, 4)
 
         # Клешня, которой Спут кусает
         painter.setPen(QPen(SPURT_DARK, 3, Qt.SolidLine, Qt.RoundCap))
-        painter.drawLine(QPointF(cx + radius - 3, cy + 3),
-                         QPointF(cx + radius + 7, cy - 2))
-        painter.drawLine(QPointF(cx + radius + 7, cy - 2),
-                         QPointF(cx + radius + 11, cy + 3))
+        painter.drawLine(QPointF(cx + 8, cy + 3), QPointF(cx + 16, cy - 2))
+        painter.drawLine(QPointF(cx + 16, cy - 2), QPointF(cx + 19, cy + 3))
 
         # Полоска здоровья босса
         self.draw_health_bar(painter, cx - radius, screen_row * TILE_SIZE + 3,
@@ -687,8 +732,7 @@ class PaintingMixin:
 
     def draw_spurt_minion(self, painter, screen_row, screen_col, health):
         """
-        Рисует слугу Спута: мелкий кальмар поменьше босса, с теми же
-        щупальцами и полоской здоровья.
+        Рисует слугу Спута: мелкий огненный человек с полоской здоровья.
         """
         painter.save()
 
@@ -696,29 +740,14 @@ class PaintingMixin:
         cy = screen_row * TILE_SIZE + TILE_SIZE // 2
         radius = TILE_SIZE // 2 - 7
 
-        # Щупальца
-        painter.setPen(QPen(SPURT_MINION_DARK, 2, Qt.SolidLine, Qt.RoundCap))
-        for offset in (-5, 0, 5):
-            painter.drawLine(QPointF(cx + offset, cy + radius - 3),
-                             QPointF(cx + offset * 1.3, cy + radius + 4))
-
-        # Мелкое туловище слуги
-        painter.setPen(QPen(SPURT_MINION_DARK, 2))
-        painter.setBrush(SPURT_MINION_BODY)
-        painter.drawEllipse(QPoint(cx, cy), radius, radius)
+        self.draw_humanoid(painter, cx, cy, SPURT_MINION_BODY,
+                           SPURT_MINION_DARK, SPURT_MINION_DARK,
+                           skin=SPURT_MINION_BODY, scale=0.8)
 
         # Огонёк на макушке
         painter.setPen(Qt.NoPen)
         painter.setBrush(QColor(255, 200, 80))
-        painter.drawEllipse(QPoint(cx, cy - radius), 3, 4)
-
-        # Глаза
-        painter.setBrush(QColor(245, 240, 230))
-        painter.drawEllipse(QPoint(cx - 3, cy), 2, 2)
-        painter.drawEllipse(QPoint(cx + 3, cy), 2, 2)
-        painter.setBrush(QColor(20, 20, 20))
-        painter.drawEllipse(QPoint(cx - 3, cy), 1, 1)
-        painter.drawEllipse(QPoint(cx + 3, cy), 1, 1)
+        painter.drawEllipse(QPoint(cx, cy - 13), 3, 4)
 
         # Полоска здоровья слуги
         self.draw_health_bar(painter, cx - radius, screen_row * TILE_SIZE + 3,
@@ -791,8 +820,7 @@ class PaintingMixin:
                          f"Сытно поедено: {self.meals}\n"
                          f"Поймано рыбы: {self.fish_caught}\n"
                          f"Шагов сделано: {self.steps}\n\n"
-                         "R — начать заново\n"
-                         "Q — выйти из игры")
+                         "Esc — выйти в меню, там «Играть» начинает заново")
 
         painter.restore()
 
@@ -945,6 +973,17 @@ class PaintingMixin:
                                            point.y() - half * 0.35))
             painter.drawLine(root, QPointF(point.x() - half * 0.3,
                                            point.y() + half * 0.55))
+
+        elif weapon == BOW:
+            # Лук — изогнутая деревянная дуга с натянутой тетивой
+            arc_path = QPainterPath(QPointF(handle.x(), handle.y()))
+            arc_path.quadTo(QPointF(cx + half * 0.5, cy - half * 0.2), point)
+            painter.setBrush(Qt.NoBrush)
+            painter.setPen(QPen(WOOD_COLOR, thick * 0.85, Qt.SolidLine,
+                                Qt.RoundCap))
+            painter.drawPath(arc_path)
+            painter.setPen(QPen(QColor(232, 232, 238), max(1.0, size / 18.0)))
+            painter.drawLine(handle, point)
 
         elif weapon == IRON_AXE:
             # Железный топор — древко и двулезвийная голова: два лезвия
@@ -1486,6 +1525,14 @@ class PaintingMixin:
             self.draw_furnace_icon(painter, cx, cy, size)
         elif item == CHAINMAIL:
             self.draw_chainmail(painter, cx, cy, size)
+        elif item == HELMET:
+            self.draw_helmet(painter, cx, cy, size)
+        elif item == ARROW:
+            self.draw_arrow(painter, cx, cy, size)
+        elif item == MAP:
+            self.draw_map_icon(painter, cx, cy, size)
+        elif item == FLARE_GUN:
+            self.draw_weapon(painter, cx, cy, size, FIREWEAPON)
         elif item == TORCH:
             self.draw_torch(painter, cx, cy, size)
         elif item == FISHING_ROD:
@@ -1751,6 +1798,57 @@ class PaintingMixin:
 
         painter.restore()
 
+    def draw_map_icon(self, painter, cx, cy, size):
+        """
+        Рисует карту — пергамент с береговой линией, пунктирным
+        маршрутом и красным крестом клада.
+
+        (cx, cy) — центр иконки, size — её размер в пикселях.
+        """
+        painter.save()
+
+        half = size / 2.0
+        left = cx - size * 0.42
+        top = cy - size * 0.33
+        width = size * 0.84
+        height = size * 0.66
+
+        # Пергамент с обводкой
+        painter.setBrush(QColor(238, 222, 170))
+        painter.setPen(QPen(QColor(140, 110, 60), max(1.0, size / 12.0)))
+        painter.drawRect(QRectF(left, top, width, height))
+
+        # Сгиб пергамента
+        painter.setPen(QPen(QColor(196, 172, 116), max(1.0, size / 18.0)))
+        painter.drawLine(QPointF(cx - size * 0.08, top),
+                         QPointF(cx - size * 0.08, top + height))
+
+        # Береговая линия — волнистый штрих слева
+        coast = QPainterPath(QPointF(left + width * 0.12, top + height * 0.18))
+        coast.cubicTo(QPointF(left + width * 0.38, top + height * 0.3),
+                      QPointF(left + width * 0.18, top + height * 0.55),
+                      QPointF(left + width * 0.4, top + height * 0.75))
+        painter.setPen(QPen(QColor(120, 150, 90), max(1.0, size / 16.0)))
+        painter.drawPath(coast)
+
+        # Пунктирный маршрут к кладу
+        painter.setPen(QPen(QColor(140, 110, 60), max(1.0, size / 18.0),
+                            Qt.DashLine))
+        painter.drawLine(QPointF(left + width * 0.3, top + height * 0.78),
+                         QPointF(left + width * 0.82, top + height * 0.3))
+
+        # Красный крест клада
+        cross_x = left + width * 0.84
+        cross_y = top + height * 0.28
+        painter.setPen(QPen(QColor(190, 60, 50), max(2.0, size / 9.0),
+                            Qt.SolidLine, Qt.RoundCap))
+        painter.drawLine(QPointF(cross_x - size * 0.07, cross_y - size * 0.07),
+                         QPointF(cross_x + size * 0.07, cross_y + size * 0.07))
+        painter.drawLine(QPointF(cross_x - size * 0.07, cross_y + size * 0.07),
+                         QPointF(cross_x + size * 0.07, cross_y - size * 0.07))
+
+        painter.restore()
+
     def draw_furnace_icon(self, painter, cx, cy, size):
         """
         Рисует печь — кирпичный короб с аркой топки.
@@ -1776,6 +1874,60 @@ class PaintingMixin:
         painter.setPen(QPen(QColor(62, 40, 28), max(1.0, size / 14.0)))
         painter.drawEllipse(QRectF(cx - size * 0.2, cy + size * 0.02,
                                    size * 0.4, size * 0.4))
+
+        painter.restore()
+
+    def draw_helmet(self, painter, cx, cy, size):
+        """
+        Рисует шлем — стальной колпак с наносником.
+
+        Шлем смягчает удары вместе с кольчугой; (cx, cy) — центр иконки,
+        size — её размер в пикселях.
+        """
+        painter.save()
+
+        painter.setBrush(STEEL_COLOR)
+        painter.setPen(QPen(QColor(120, 126, 138), max(1.0, size / 14.0)))
+        painter.drawPie(QRectF(cx - size * 0.35, cy - size * 0.3,
+                               size * 0.7, size * 0.7), 0, 180 * 16)
+        painter.drawRect(QRectF(cx - size * 0.35, cy + size * 0.05,
+                                size * 0.7, size * 0.12))
+        # Наносник
+        painter.drawRect(QRectF(cx - size * 0.05, cy + size * 0.05,
+                                size * 0.1, size * 0.3))
+
+        painter.restore()
+
+    def draw_arrow(self, painter, cx, cy, size):
+        """
+        Рисует стрелу — древко с наконечником и оперением.
+
+        Стрелы — боезапас лука; (cx, cy) — центр иконки, size — её
+        размер в пикселях.
+        """
+        painter.save()
+
+        painter.setPen(QPen(WOOD_COLOR, max(1.5, size / 12.0), Qt.SolidLine,
+                            Qt.RoundCap))
+        painter.drawLine(QPointF(cx - size * 0.35, cy + size * 0.35),
+                         QPointF(cx + size * 0.3, cy - size * 0.3))
+
+        # Наконечник
+        painter.setBrush(STEEL_COLOR)
+        painter.setPen(QPen(QColor(150, 156, 168), max(1.0, size / 16.0)))
+        painter.drawPolygon(QPolygonF([
+            QPointF(cx + size * 0.3, cy - size * 0.3),
+            QPointF(cx + size * 0.14, cy - size * 0.36),
+            QPointF(cx + size * 0.24, cy - size * 0.14),
+        ]))
+
+        # Оперение
+        painter.setPen(QPen(QColor(200, 60, 50), max(1.5, size / 14.0),
+                            Qt.SolidLine, Qt.RoundCap))
+        painter.drawLine(QPointF(cx - size * 0.35, cy + size * 0.35),
+                         QPointF(cx - size * 0.2, cy + size * 0.28))
+        painter.drawLine(QPointF(cx - size * 0.35, cy + size * 0.35),
+                         QPointF(cx - size * 0.28, cy + size * 0.2))
 
         painter.restore()
 
@@ -1996,17 +2148,59 @@ class PaintingMixin:
                 painter.setBrush(color)
                 painter.drawEllipse(QPoint(mx, my), radius, radius)
 
-        # Лагерь с костром — оранжевая метка, пираты — красные
+        # Лагерь с костром — оранжевая метка, хижины деревни — домики
         for dr in range(MAP_VIEW_ROWS):
             for dc in range(MAP_VIEW_COLS):
                 row, col = row0 + dr, col0 + dc
                 if not map_inside(self.world, row, col):
                     continue
-                if self.world[row][col] == FIRE:
+                kind = self.world[row][col]
+                if kind == FIRE:
                     mark(row, col, QColor(255, 170, 60), 3)
+                elif kind == HUT:
+                    # Домик: квадратик с треугольной крышей
+                    hx = left + (col - col0) * tile
+                    hy = top + (row - row0) * tile
+                    painter.setPen(QPen(QColor(96, 68, 40), 1))
+                    painter.setBrush(QColor(238, 222, 170))
+                    painter.drawRect(QRectF(hx + 1, hy + 3, tile - 2,
+                                            tile - 4))
+                    painter.setBrush(QColor(196, 160, 84))
+                    painter.drawPolygon(QPolygonF([
+                        QPointF(hx, hy + 3),
+                        QPointF(hx + tile, hy + 3),
+                        QPointF(hx + tile / 2, hy - 1),
+                    ]))
 
         for pirate in self.pirates:
             mark(pirate["row"], pirate["col"], PIRATE_BODY, 3)
+
+        # Остальные пещеры отмечены тёмной точкой у входа
+        for cave in self.caves:
+            if cave.get("boss", {}).get("kind") == "guard":
+                continue
+            mark(cave["mouth"][0], cave["mouth"][1],
+                 QColor(30, 26, 40), 2)
+
+        # Пещера Стража отмечена на карте черепом: туда идут за
+        # сигнальной ракетницей
+        for cave in self.caves:
+            if cave.get("boss", {}).get("kind") != "guard":
+                continue
+            for row, col in cave["cells"]:
+                mx = left + (col - col0) * tile + tile // 2
+                my = top + (row - row0) * tile + tile // 2
+                if not (left <= mx <= left + width
+                        and top <= my <= top + height):
+                    continue
+                painter.setPen(QPen(QColor(30, 26, 34), 1))
+                painter.setBrush(QColor(240, 238, 244))
+                painter.drawEllipse(QPoint(mx, my - 1), 3, 3)
+                painter.setBrush(QColor(30, 26, 34))
+                painter.setPen(Qt.NoPen)
+                painter.drawEllipse(QPoint(mx - 1, my - 2), 1, 1)
+                painter.drawEllipse(QPoint(mx + 1, my - 2), 1, 1)
+                painter.drawRect(mx - 1, my + 1, 3, 1)
 
         # Человечек — жёлтая метка с зубцом по направлению взгляда
         px = left + (self.player_col - col0) * tile + tile // 2
@@ -2029,7 +2223,8 @@ class PaintingMixin:
         painter.setFont(QFont("DejaVu Sans", 9))
         painter.drawText(QRectF(left - 10, top + height + 6, width + 20, 16),
                          Qt.AlignCenter,
-                         "● вы   ● пираты   ● лагерь   M или Esc — убрать")
+                         "● вы   ● пираты   ● лагерь   ● пещеры   "
+                         "☠ Страж   ⌂ деревня   M или Esc — убрать")
 
         painter.restore()
 
@@ -2379,6 +2574,6 @@ class PaintingMixin:
                              f"B — плот или костёр, C — котелок, "
                              f"G — рыбачить.    Q — выбросить предмет.    "
                              f"Карта растёт во все стороны.    "
-                             f"R — заново, Esc — в меню")
+                             f"Esc — в меню")
 
         painter.restore()

@@ -226,6 +226,21 @@ def run(session):
                   world.health == game.PLAYER_MAX_HEALTH - 10,
                   world.health)
 
+    # Шлем — второй доспех: броня складывается с кольчугой.
+    world.reset_game()
+    world.inventory = {game.INGOT: 6}
+    mail = next(r for r in game.CRAFT_RECIPES if r["item"] == game.CHAINMAIL)
+    helmet = next(r for r in game.CRAFT_RECIPES if r["item"] == game.HELMET)
+    session.check("кольчуга и шлем мастерятся вместе",
+                  world.craft(mail) is True and world.craft(helmet) is True)
+    world.hurt_player(10, "Тестовый удар.")
+    session.check("доспехи смягчили удар вместе",
+                  world.health == game.PLAYER_MAX_HEALTH
+                  - (10 - game.ARMOR_BLOCK - game.HELMET_BLOCK),
+                  world.health)
+    session.check("о шлеме тоже сказали",
+                  "Шлем" in world.message, world.message)
+
     # 6) Отрисовка: иконки руды, слитка, печи и железного оружия без ошибок.
     before_icons = len(session.paint_errors)
     pixmap = QPixmap(48, 48)

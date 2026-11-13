@@ -210,9 +210,8 @@ def run(session):
     session.world.inventory[game.LOG] = 2
     session.press(Qt.Key_1)
     session.world.use_hotbar_item()
-    session.check("бревно подсказывает про плот и костёр",
-          "плот" in session.world.message and "костёр" in session.world.message,
-          session.world.message)
+    session.check("бревно подсказывает про плот",
+          "плот" in session.world.message, session.world.message)
     session.check("бревно осталось в панели",
           session.world.hotbar_item() == game.LOG, session.world.hotbar_item())
 
@@ -270,12 +269,12 @@ def run(session):
     session.check("на экране финала E блюдо не трогает",
           session.world.inventory.get(game.BAKED_BANANA) == 1,
           session.world.inventory)
-    session.check("подсказка финала с R на месте",
-          "R" in session.world.message, session.world.message)
+    session.check("подсказка финала с Esc на месте",
+          "Esc" in session.world.message, session.world.message)
 
     session.press(Qt.Key_2)
     session.check("на экране финала цифры панель не листают",
-          "R" in session.world.message, session.world.message)
+          "Esc" in session.world.message, session.world.message)
 
     # Отрисовка панели во всех состояниях
     session.paint_errors.clear()

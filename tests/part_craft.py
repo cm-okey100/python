@@ -62,6 +62,13 @@ def run(session):
            if game.craft_group(recipe["item"]) is None])
     session.check("патрон — материалы мастерской",
           game.craft_group(game.PATRON) == "материалы")
+    session.check("лук и стрелы есть в рецептах",
+          any(r["item"] == game.BOW for r in game.CRAFT_RECIPES)
+          and any(r["item"] == game.ARROW for r in game.CRAFT_RECIPES))
+    session.check("стрелы — материалы мастерской",
+          game.craft_group(game.ARROW) == "материалы")
+    session.check("шлем — доспехи мастерской",
+          game.craft_group(game.HELMET) == "доспехи")
 
     # --- Разбиваем скалу: сначала слабым оружием, потом сильным ---------
     session.world.reset_game()
@@ -143,8 +150,8 @@ def run(session):
           session.world.best_craft())
     session.world.inventory[game.STICK] = 1
     session.world.inventory[game.STONE] = 2
-    session.check("с камнями доступны все три рецепта",
-          len(session.world.available_crafts()) == 3,
+    session.check("с камнями доступны четыре рецепта",
+          len(session.world.available_crafts()) == 4,
           session.world.available_crafts())
     session.world.inventory[game.STONE] = 1
     session.check("лучший рецепт — копьё: на топор камней не хватает",
@@ -286,8 +293,8 @@ def run(session):
     session.press(Qt.Key_K)
     session.check("на экране финала мастерская не открывается",
           session.world.craft_open is False)
-    session.check("подсказка финала с R на месте",
-          "R" in session.world.message, session.world.message)
+    session.check("подсказка финала с Esc на месте",
+          "Esc" in session.world.message, session.world.message)
 
     session.world.reset_game()
     session.world.craft_open = True

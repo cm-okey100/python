@@ -4,9 +4,10 @@
 
 Человечек рубит деревья и получает брёвна, собирает плот
 у моря, плавает на нём, рыбачит, перебирается на плоту
-на дальний остров и складывает сигнальный костёр в лагере —
-это единственный путь домой: за край карты на плоту не уплыть.
-Здесь же рисуются карта с плотом и экран победы.
+на дальний остров. Сигнальный костёр в лагере больше не
+спасает: сигнал подают только сигнальной ракетницей из
+грота Стража. Здесь же рисуются карта с плотом и экран
+победы ракетницей.
 
 Раздел берёт окно игры и счётчики проверок из общей сцены
 (tests/harness.py), поэтому запускается только через неё.
@@ -275,13 +276,14 @@ def run(session):
           and session.world.world[session.world.player_row][session.world.player_col]
           == game.RAFT)
 
-    print("14. Сигнальный костёр в лагере")
+    print("14. Сигнальный костёр в лагере больше не спасает")
     session.world.reset_game()
     camps = [spot for spot in game.reachable_tiles(session.world.world, session.player)
              if session.world.world[spot[0]][spot[1]] == game.FIRE]
     session.check("в лагере есть костёр", len(camps) == 1, camps)
-    session.check("костёр — единственный путь домой: победы за плот нет",
-          game.WIN_FIRE in game.WIN_TITLES and "плот" not in game.WIN_TITLES,
+    session.check("победа — только ракетницей из грота Стража",
+          game.WIN_FLARE_GUN in game.WIN_TITLES
+          and not hasattr(game, "WIN_FIRE"),
           game.WIN_TITLES)
     session.check("у плота нет победной концовки", not hasattr(game, "WIN_RAFT"))
     session.check("плот — лодка, а не спасение: концовки за него нет",
@@ -289,19 +291,14 @@ def run(session):
 
     session.world.player_row, session.world.player_col = camps[0]
     session.world.facing = (0, 1)
-    session.world.inventory[game.LOG] = game.SIGNAL_FIRE_LOGS - 1
-    session.check("мало брёвен для костра", session.world.build() is False)
-    session.check("подсказка, сколько брёвен нужно",
-          str(game.SIGNAL_FIRE_LOGS) in session.world.message, session.world.message)
-    session.check("костёр ещё не сложен", session.world.signal_fire is False)
-
-    session.world.inventory[game.LOG] = game.SIGNAL_FIRE_LOGS
-    session.check("костёр сложен", session.world.build() is True)
-    session.check("костёр отмечен в игре", session.world.signal_fire is True)
-    session.check("человечка забрали спасатели",
-          session.world.won is True and session.world.win_reason == game.WIN_FIRE)
-    session.check("брёвна ушли на костёр", game.LOG not in session.world.inventory,
-          session.world.inventory)
+    session.world.inventory[game.LOG] = 8
+    session.check("костёр больше не складывается: побега нет",
+          session.world.build() is False)
+    session.check("костёр отправляет за ракетницей",
+          "ракетниц" in session.world.message, session.world.message)
+    session.check("победы через костёр нет",
+          session.world.won is False
+          and session.world.game_over is False)
 
     print("15. Отрисовка плота и экрана победы")
     session.paint_errors.clear()
@@ -342,10 +339,8 @@ def run(session):
 
     session.paint_errors.clear()
     session.world.reset_game()
-    session.world.inventory[game.LOG] = game.SIGNAL_FIRE_LOGS
-    session.world.player_row, session.world.player_col = camps[0]
-    session.world.facing = (0, 1)
-    session.world.build()
+    session.world.inventory[game.FLARE_GUN] = 1
+    session.world.use_item(game.FLARE_GUN)
     session.render()
-    session.check("экран победы у костра рисуется без ошибок",
+    session.check("экран победы ракетницей рисуется без ошибок",
           not session.paint_errors, session.paint_errors[:1])

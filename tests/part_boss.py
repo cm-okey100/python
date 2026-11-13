@@ -1,0 +1,108 @@
+# -*- coding: utf-8 -*-
+"""
+Раздел 37. Пещера Стража: босс на 1000 здоровья и сигнальная ракетница.
+
+В юго-восточной пещере стоит Страж — древний босс с 1000 здоровья
+и ударом 15. Пещера отмечена на карте черепом. Победив Стража,
+человечек получает сигнальную ракетницу — единственный сигнал,
+который видят спасатели: выстрел из неё побеждает в игру. Сигнальный
+костёр в лагере больше не спасает.
+
+Раздел работает в отдельном мире (game.GameWorld), чтобы не трогать
+общую сцену, которую передают друг другу остальные разделы.
+"""
+
+from PyQt5.QtGui import QPixmap
+
+import island_survival_map as game
+
+
+def _guard_cave(world):
+    """Возвращает пещеру Стража."""
+    return next(cave for cave in world.caves
+                if cave.get("boss", {}).get("kind") == "guard")
+
+
+def run(session):
+    """Проверяет босса Стража, ракетницу и отказ костра."""
+    print("37. Пещера Стража")
+    world = game.GameWorld()
+
+    # 1) Страж стоит в своей пещере: 1000 здоровья, урон 15.
+    cave = _guard_cave(world)
+    boss = cave["boss"]
+    session.check("Страж стоит в пещере", boss is not None)
+    session.check("у Стража 1000 здоровья",
+                  boss["health"] == game.GUARD_BOSS_HEALTH == 1000)
+    session.check("удар Стража — 15",
+                  boss["damage"] == game.GUARD_BOSS_DAMAGE == 15)
+    session.check("Страж хранит сигнальную ракетницу",
+                  boss["drops"] == game.FLARE_GUN)
+
+    # 2) Босс бьёт на 15, когда человечек подходит вплотную.
+    session.check("человечек спустился в пещеру Стража",
+                  world.enter_cave(*cave["mouth"]) is True)
+    world.player_row, world.player_col = boss["row"], boss["col"] - 2
+    world.step_in_cave(boss["row"], boss["col"] - 1)   # шаг вплотную
+    session.check("Страж ударил на 15",
+                  world.health == game.PLAYER_MAX_HEALTH
+                  - game.GUARD_BOSS_DAMAGE,
+                  world.health)
+
+    # 3) Бой затяжной: босс держит 1000, падает от большого урона
+    # и роняет ракетницу.
+    world.facing = (0, 1)
+    world.attack_ready = True
+    world.attack(0, 1)      # обычный удар в Стража
+    session.check("Страж держит удар",
+                  boss["health"] == game.GUARD_BOSS_HEALTH
+                  - game.PUNCH_DAMAGE,
+                  boss["health"])
+    session.check("Страж не отступил", world.cave_boss() is boss)
+
+    world.hit_pirate(boss, boss["row"], boss["col"], damage=1000)
+    session.check("Страж повержен", world.cave_boss() is None)
+    session.check("на месте Стража лежит ракетница",
+                  world.items.get((boss["row"], boss["col"]))
+                  == game.FLARE_GUN)
+    world.player_row, world.player_col = boss["row"], boss["col"]
+    world.pick_up()
+    session.check("ракетница в сумке",
+                  world.inventory.get(game.FLARE_GUN) == 1)
+
+    # 4) Выстрел из ракетницы — победа.
+    session.check("ракетница побеждает",
+                  world.use_item(game.FLARE_GUN) is True
+                  and world.game_over and world.won
+                  and world.win_reason == game.WIN_FLARE_GUN)
+    session.check("для ракетницы есть заголовок победы",
+                  world.win_reason in game.WIN_TITLES)
+
+    # 5) Сигнальный костёр больше не спасает.
+    world.reset_game()
+    world.player_row, world.player_col = game.home_spot(6, 7)
+    world.inventory = {game.LOG: 10}
+    session.check("костёр больше не побеждает",
+                  world.build() is False and world.won is False)
+    session.check("костёр отправляет за ракетницей",
+                  "ракетниц" in world.message, world.message)
+    session.check("побега через костёр больше нет",
+                  not hasattr(game, "WIN_FIRE")
+                  and not hasattr(world, "build_signal_fire"))
+
+    # 6) Отрисовка: пещера Стража с боссом и карта с черепом — без ошибок.
+    world.reset_game()
+    world.enter_cave(*cave["mouth"])
+    before_cave = len(session.paint_errors)
+    pixmap = QPixmap(world.size())
+    world.render(pixmap)
+    session.check("Страж рисуется без ошибок",
+                  len(session.paint_errors) == before_cave)
+    world.leave_cave()
+    world.inventory = {game.MAP: 1}
+    world.toggle_map()
+    before_map = len(session.paint_errors)
+    pixmap = QPixmap(world.size())
+    world.render(pixmap)
+    session.check("карта с черепом Стража рисуется без ошибок",
+                  len(session.paint_errors) == before_map)

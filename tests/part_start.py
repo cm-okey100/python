@@ -37,7 +37,8 @@ def run(session):
     session.check("топор лежит в лагере", session.world.items.get(axe_spot) == game.AXE)
     session.check("на острове хватает деревьев на плот",
           len(session.world.trees) * game.LOGS_PER_TREE >= game.RAFT_LOGS)
-    session.check("плот дороже костра", game.RAFT_LOGS > game.SIGNAL_FIRE_LOGS)
+    session.check("плот дороже огня под котелок",
+          game.RAFT_LOGS > game.COOK_LOGS)
     session.check("кулаки дают 4 урона",
           session.world.attack_damage() == game.PUNCH_DAMAGE and session.world.weapon_name() == "кулаки")
     session.check("таймер пиратов запущен", session.world.pirate_timer.isActive())

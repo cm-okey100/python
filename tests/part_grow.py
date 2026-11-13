@@ -296,9 +296,9 @@ def run(session):
           and session.world.island_count
           == len(game.land_islands(session.world.world)))
 
-    # 9. Клавиша R собирает мир заново: карта снова та самая, что в начале
-    session.press(Qt.Key_R)
-    session.check("R собирает карту заново, и рост начинается сначала",
+    # 9. reset_game собирает мир заново: карта снова та самая, что в начале
+    session.world.reset_game()
+    session.check("reset_game собирает карту заново, и рост начинается сначала",
           session.world.growth_count == 0
           and (session.world.world.row0, session.world.world.col0) == (0, 0)
           and len(session.world.world)

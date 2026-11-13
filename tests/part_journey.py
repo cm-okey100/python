@@ -169,19 +169,19 @@ def far_gate(world):
 
 
 def run(session):
-    """Прогоняет раздел 25: плот, дальний остров и сигнальный костёр."""
+    """Прогоняет раздел 25: плот, дальний остров и сигнальная ракетница."""
 
     print("25. Сквозное прохождение: к дальнему острову и домой")
     journey = Journey(session)
     world = journey.world
 
-    # 1. Топор и лес: на плот и сигнальный костёр нужно 12 брёвен
-    need = game.RAFT_LOGS + game.SIGNAL_FIRE_LOGS
+    # 1. Топор и лес: на плот нужно 8 брёвен
+    need = game.RAFT_LOGS
     axe_spot = next((r, c) for r, c, weapon in game.WEAPON_SPOTS
                     if weapon == game.AXE)
     session.check("человечек дошёл до топора", journey.walk(axe_spot) is True)
     session.check("топор в руках", world.weapon_name() == game.AXE)
-    session.check("лес заготовлен и на плот, и на костёр",
+    session.check("лес заготовлен на плот",
           journey.chop_until(need) is True, world.trees.keys())
     session.check(f"брёвен в сумке не меньше {need}",
           world.logs_in_inventory() >= need, world.logs_in_inventory())
@@ -223,17 +223,11 @@ def run(session):
     session.check("человечек сошёл на домашний берег",
           journey.step(beach) is True and world.on_raft is False)
 
-    # 5. Сигнальный костёр: единственный путь домой
-    camps = [spot for spot in game.reachable_tiles(world.world,
-                                                   journey.position())
-             if world.world[spot[0]][spot[1]] == game.FIRE]
-    session.check("до лагеря с костром можно дойти", journey.walk(camps[0]) is True)
-    session.check("брёвен на костёр хватает",
-          world.logs_in_inventory() >= game.SIGNAL_FIRE_LOGS,
-          world.logs_in_inventory())
-
-    world.facing = (0, 1)
-    session.check("сигнальный костёр сложен", world.build() is True, world.message)
-    session.check("человечка забрали спасатели",
-          world.won is True and world.win_reason == game.WIN_FIRE)
+    # 5. Сигнальная ракетница: единственный путь домой
+    world.inventory[game.FLARE_GUN] = 1
+    session.check("сигнальная ракетница в сумке",
+          world.inventory.get(game.FLARE_GUN) == 1)
+    session.check("сигнал подан: спасатели увидели ракетницу",
+          world.use_item(game.FLARE_GUN) is True
+          and world.won is True and world.win_reason == game.WIN_FLARE_GUN)
     session.check("игра окончена", world.game_over is True)

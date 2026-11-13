@@ -25,6 +25,13 @@ class ActionMixin:
                 return pirate
         return None
 
+    def villager_at(self, row, col):
+        """Возвращает жителя деревни на клетке (строка, столбец) или None."""
+        for villager in self.villagers:
+            if villager["row"] == row and villager["col"] == col:
+                return villager
+        return None
+
     def weapon_name(self):
         """Название лучшего оружия в инвентаре (или «кулаки», если оружия нет)."""
         best_name = "кулаки"
@@ -62,13 +69,23 @@ class ActionMixin:
         row = self.player_row + drow
         col = self.player_col + dcol
         pirate = self.pirate_at(row, col)
+        villager = self.villager_at(row, col)
         tree_strength = self.trees.get((row, col))
         rock_strength = self.rocks.get((row, col))
         ore_strength = self.ores.get((row, col))
 
         if (pirate is None and tree_strength is None
-                and rock_strength is None and ore_strength is None):
+                and rock_strength is None and ore_strength is None
+                and villager is None):
             self.set_message("Здесь никого нет — удар пришёлся по воздуху.")
+            return False
+
+        # Жители мирные: по ним не бьют, с ними торгуют
+        if (villager is not None and pirate is None
+                and tree_strength is None and rock_strength is None
+                and ore_strength is None):
+            self.set_message("Житель мирный — по нему не бьют. "
+                             "С жителями торгуют (T).")
             return False
 
         if not self.attack_ready:
@@ -140,20 +157,21 @@ class ActionMixin:
 
     def hit_boss(self, boss, row, col, damage, label):
         """
-        Побеждает статичного босса грота. Пока он жив, стоит на месте и
-        хлещёт по лицу; победив его, на его клетке появляется добыча.
+        Побеждает статичного босса грота (Корешка или Стража). Пока он
+        жив, стоит на месте и бьёт рядом; победив его, на его клетке
+        появляется добыча.
         """
+        name = boss.get("name", SPROUT_BOSS_NAME)
         if boss["health"] <= 0:
             self.pirates = [other for other in self.pirates if other is not boss]
             reward = boss.get("drops", BANANA)
             if (row, col) not in self.items:
                 self.items[(row, col)] = reward
-            self.set_message(f"{SPROUT_BOSS_NAME} повержен! Из его корней "
-                             f"выпадает {reward} — шагните на эту клетку, "
-                             f"чтобы подобрать.")
+            self.set_message(f"{name} повержен! Выпадает {reward} — "
+                             f"шагните на эту клетку, чтобы подобрать.")
         else:
             self.set_message(f"{label}: −{damage} здоровья. "
-                             f"У {SPROUT_BOSS_NAME} осталось {boss['health']}.")
+                             f"У {name} осталось {boss['health']}.")
 
         self.update()
         return True
@@ -209,12 +227,14 @@ class ActionMixin:
         """
         Дальность выстрела в клетках вдоль взгляда.
 
-        Ракетница бьёт на FIRE_RANGE клеток, а у автомата длинный
-        ствол — он достаёт до цели на AUTOMATIC_RANGE клеток.
+        Автомат бьёт на AUTOMATIC_RANGE клеток, ракетница на FIRE_RANGE,
+        а лук — на BOW_RANGE (короче, зато стрелы дешёвые).
         """
         if self.inventory.get(AUTOMATIC, 0) > 0:
             return AUTOMATIC_RANGE
-        return FIRE_RANGE
+        if self.inventory.get(PATRON, 0) > 0:
+            return FIRE_RANGE
+        return BOW_RANGE
 
     def line_of_sight(self):
         """
@@ -245,39 +265,49 @@ class ActionMixin:
 
     def fire(self):
         """
-        Выстреливает ракетницей (клавиша X) в сторону, куда смотрит
-        человечек: тратит патрон и пускает пулю вдоль взгляда. Пуля бьёт
-        первое, что встретится на линии огня, — пирата, дерево или скалу,
-        а в пустую клетку или в море просто улетает. Урон наносится,
-        когда пуля долетит до клетки попадания (см. on_bullet_tick).
+        Выстрел по клавише X в сторону, куда смотрит человечек.
 
-        С автоматом в сумке выстрел превращается в очередь: ствол тратит
-        до AUTOMATIC_BURST патронов и выпускает пулю за пулей — каждая
-        слабее одиночного выстрела ракетницы, но бьёт чаще и достаёт
-        дальше (см. fire_range).
+        Боезапас выбирается сам: с патронами стреляет ракетница (или
+        автомат — очередью), без патронов, но со стрелами — лук. Пуля
+        или стрела летит вдоль взгляда и бьёт первое, что встретится —
+        пирата, дерево или скалу, а в пустоту просто улетает. Урон
+        наносится, когда пуля долетит (см. on_bullet_tick).
         """
         if self.game_over:
             return False
 
-        if self.inventory.get(PATRON, 0) <= 0:
-            self.set_message("Патроны кончились — сделайте их в мастерской "
-                             "(K) из угля и камня.")
+        patrons = self.inventory.get(PATRON, 0)
+        arrows = self.inventory.get(ARROW, 0)
+
+        if patrons <= 0 and arrows <= 0:
+            self.set_message("Боезапас кончился: патроны и стрелы "
+                             "мастерят в мастерской (K).")
             return False
 
         pirate, (row, col) = self.line_of_sight()
 
-        if self.inventory.get(AUTOMATIC, 0) > 0:
-            # Очередь из автомата: тратим до AUTOMATIC_BURST патронов,
-            # а если патронов меньше — стреляем короткой очередью
-            shots = min(AUTOMATIC_BURST, self.inventory[PATRON])
-            shot_damage = AUTOMATIC_SHOT_DAMAGE
-            label = f"Выстрел ({AUTOMATIC})"
+        if patrons > 0:
+            # Огнестрел приоритетнее: очередь из автомата или одиночный
+            # выстрел ракетницы
+            if self.inventory.get(AUTOMATIC, 0) > 0:
+                shots = min(AUTOMATIC_BURST, patrons)
+                shot_damage = AUTOMATIC_SHOT_DAMAGE
+                label = f"Выстрел ({AUTOMATIC})"
+            else:
+                shots = 1
+                shot_damage = PATRON_DAMAGE
+                label = f"Выстрел ({FIREWEAPON})"
+            self.inventory[PATRON] -= shots
         else:
+            # Лук: стрелы дешёвые, но и бьёт слабее огнестрела
+            if self.inventory.get(BOW, 0) <= 0:
+                self.set_message("Стрелы есть, а лука нет — смастерите "
+                                 "лук в мастерской (K).")
+                return False
             shots = 1
-            shot_damage = PATRON_DAMAGE
-            label = f"Выстрел ({FIREWEAPON})"
-
-        self.inventory[PATRON] -= shots
+            shot_damage = ARROW_DAMAGE
+            label = f"Выстрел ({BOW})"
+            self.inventory[ARROW] -= 1
 
         # Создаём пули: очередь вылетает пуля за пулей, поэтому у каждой
         # следующей — задержка в несколько тиков анимации
@@ -296,8 +326,10 @@ class ActionMixin:
 
         if shots > 1:
             self.set_message(f"Очередь! Потрачено {shots} {patron_word(shots)}.")
-        else:
+        elif patrons > 0:
             self.set_message("Выстрел! Патрон израсходован.")
+        else:
+            self.set_message("Выстрел! Стрела израсходована.")
         self.attack_ready = False
         self.attack_timer.start()
         self.bullet_timer.start()
@@ -410,6 +442,67 @@ class ActionMixin:
                          f"{STONES_PER_ROCK} {stone_word(STONES_PER_ROCK)}.")
         self.update()
         return True
+
+    # -----------------------------------------------------------------
+    # Деревня жителей: торговля (клавиша T)
+    # -----------------------------------------------------------------
+    def trade_text(self, trade):
+        """Строка обмена: «2 банана → 2 патрона»."""
+        return (f"{ingredients_text(trade['give'])} → "
+                f"{ingredients_text(trade['get'])}")
+
+    def trade(self):
+        """
+        Торговля по клавише T: лицом к жителю поменять товары.
+
+        У каждого жителя свой обмен из таблицы VILLAGE_TRADES: если
+        нужный товар в сумке есть, обмен происходит сразу, иначе
+        житель просто напоминает, что ждёт.
+        """
+        if self.game_over:
+            return False
+
+        drow, dcol = self.facing
+        row = self.player_row + drow
+        col = self.player_col + dcol
+        villager = self.villager_at(row, col)
+
+        if villager is None:
+            self.set_message("Торгуют с жителями деревни: подойдите "
+                             "к жителю и повернитесь к нему (T).")
+            return False
+
+        trade = VILLAGE_TRADES[villager["trade"]]
+        enough = all(self.inventory.get(item, 0) >= count
+                     for item, count in trade["give"].items())
+        if not enough:
+            self.set_message(f"Житель предлагает: {self.trade_text(trade)}. "
+                             f"Не хватает товара.")
+            return False
+
+        self.take_items(trade["give"])
+        for item, count in trade["get"].items():
+            self.inventory[item] = self.inventory.get(item, 0) + count
+
+        self.set_message(f"Обменялись: {self.trade_text(trade)}. "
+                         f"В инвентаре: {self.inventory_text()}")
+        self.update()
+        return True
+
+    def villagers_step(self):
+        """
+        Ход жителей деревни: бродят возле хижин, обходя друг друга
+        и человечка. Пираты на них не охотятся, а жители никого не бьют.
+        """
+        for villager in self.villagers:
+            position = (villager["row"], villager["col"])
+            blocked = {(other["row"], other["col"])
+                       for other in self.villagers if other is not villager}
+            blocked.add((self.player_row, self.player_col))
+
+            step = patrol_step(self.world, position, blocked)
+            if step is not None and manhattan(step, VILLAGE_CENTER) <= VILLAGE_RADIUS:
+                villager["row"], villager["col"] = step
 
     def chop_tree(self, row, col, strength):
         """
@@ -541,9 +634,9 @@ class ActionMixin:
         Строительство по клавише B.
 
         С печью в сумке и взглядом на ровную клетку человечек ставит
-        печь (на острове — на траву или песок, в гроте — на пол), а
-        дальше по-старому: в лагере (на клетке с костром) брёвна
-        складываются в сигнальный костёр, а на берегу — в плот.
+        печь (на острове — на траву или песок, в гроте — на пол), а на
+        берегу брёвна складываются в плот. Сигнальный костёр больше
+        не спасает: сигнал подают только ракетницей из грота Стража.
         """
         if self.game_over:
             return False
@@ -560,12 +653,16 @@ class ActionMixin:
 
         if self.in_cave:
             self.set_message("В пещере ничего не собрать: плот делают "
-                             "на берегу, а сигнальный костёр — в лагере "
-                             "на острове. Выход из грота — лестница.")
+                             "на берегу. Выход из грота — лестница.")
             return False
 
+        # Сигнальный костёр больше не спасает: дым спасатели не видят.
+        # Сигнал подают только сигнальной ракетницей из грота Стража.
         if self.world[self.player_row][self.player_col] == FIRE:
-            return self.build_signal_fire()
+            self.set_message("Сигнальный костёр больше не спасает: дым "
+                             "спасатели не видят. Сигнал подают только "
+                             "сигнальной ракетницей из грота Стража.")
+            return False
 
         return self.build_raft()
 
@@ -745,32 +842,6 @@ class ActionMixin:
         if self.on_raft and self.inventory.get(PADDLE, 0) > 0:
             return RAFT_PADDLE_DELAY_MS
         return MOVE_DELAY_MS
-
-    def build_signal_fire(self):
-        """
-        Складывает сигнальный костёр в лагере, когда брёвен достаточно.
-
-        Дым костра видит корабль, и за человечком приходят спасатели:
-        это победа. Складывать костёр можно только в лагере, на клетке
-        с костром.
-        """
-        if self.game_over:
-            return False
-
-        logs = self.logs_in_inventory()
-        if logs < SIGNAL_FIRE_LOGS:
-            self.set_message(f"Для сигнального костра нужно "
-                             f"{SIGNAL_FIRE_LOGS} {log_word(SIGNAL_FIRE_LOGS)}, "
-                             f"а у человечка только {logs} {log_word(logs)}. "
-                             f"Принесите в лагерь брёвна.")
-            return False
-
-        self.take_logs(SIGNAL_FIRE_LOGS)
-        self.signal_fire = True
-        self.finish_game("Спасатели увидели костёр и забрали человечка "
-                         "с острова! R — сыграть снова.",
-                         won=True, reason=WIN_FIRE)
-        return True
 
     # -----------------------------------------------------------------
     # Готовка прямо на карте: котелок на костре, рецепты и еда
@@ -1088,12 +1159,16 @@ class ActionMixin:
         """
         Отнимает здоровье у человечка и проверяет, не проиграл ли он.
 
-        Кольчуга из четырёх слитков смягчает каждый удар: пока она в
-        сумке, урон снижается на ARMOR_BLOCK (но не ниже единицы).
+        Кольчуга из четырёх слитков и шлем смягчают каждый удар:
+        пока они в сумке, урон снижается на ARMOR_BLOCK и HELMET_BLOCK
+        соответственно (но не ниже единицы).
         """
         if self.inventory.get(CHAINMAIL, 0) > 0:
             amount = max(1, amount - ARMOR_BLOCK)
             message = f"{message} Кольчуга смягчила удар."
+        if self.inventory.get(HELMET, 0) > 0:
+            amount = max(1, amount - HELMET_BLOCK)
+            message = f"{message} Шлем смягчил удар."
 
         self.health = max(0, self.health - amount)
 
@@ -1166,6 +1241,9 @@ class ActionMixin:
         else:
             self.update()
 
+        # Жители деревни тоже делают свой шод — мирно, возле хижин
+        self.villagers_step()
+
     def spurt_step(self):
         """
         Ход Спут со слугами в гроте: пока человечек в пещере, все они
@@ -1218,7 +1296,7 @@ class ActionMixin:
         if self.game_over:
             # надпись «пираты одолели» тут не про пиратов — поправим её
             self.message = (f"{SPURT_NAME} одолел человечка, кусая его клешнёй! "
-                            f"Нажмите R, чтобы начать заново.")
+                            f"Нажмите Esc, чтобы выйти в меню.")
             self.update()
 
     def spurt_member_damage(self, member):
@@ -1236,7 +1314,7 @@ class ActionMixin:
         костёр; по нему рисуется заголовок на экране победы.
         """
         if message is None:
-            message = "Пираты одолели человечка. Нажмите R, чтобы начать заново."
+            message = "Пираты одолели человечка. Нажмите Esc, чтобы выйти в меню."
 
         self.game_over = True
         self.won = won

@@ -84,9 +84,12 @@ class CaveMixin:
         self.stop_walking()         # перед спуском человечек останавливается
 
         if boss_alive:
-            self.set_message("Человечек шагнул в тёмный грот — и увидел в "
-                             "глубине Корешка, зелёного босса, который хлещет "
-                             "по лицу. Побейте его — он отдаст саблю!")
+            name = boss.get("name", SPROUT_BOSS_NAME)
+            reward = boss.get("drops", BANANA)
+            self.set_message(f"Человечек шагнул в тёмный грот — и увидел "
+                             f"в глубине {name}: босса, который стоит "
+                             f"на месте и хлещет по лицу. Побейте его — "
+                             f"он отдаст {reward}!")
         else:
             if spurt_alive:
                 self.set_message("Человечек шагнул в тёмный грот — и там уже "
@@ -178,13 +181,14 @@ class CaveMixin:
                      (boss["row"], boss["col"])) != 1:
             return
 
-        self.hurt_player(SPROUT_BOSS_DAMAGE,
-                         f"Корешок хлещёт вас по лицу корнями! "
-                         f"−{SPROUT_BOSS_DAMAGE} здоровья.")
+        name = boss.get("name", SPROUT_BOSS_NAME)
+        damage = boss.get("damage", SPROUT_BOSS_DAMAGE)
+        self.hurt_player(damage, f"{name} хлещёт вас по лицу! "
+                                 f"−{damage} здоровья.")
         if self.game_over:
             # надпись «пираты одолели» тут не про них — поправим её
-            self.message = ("Корешок одолел человечка, хлеща его по лицу! "
-                            "Нажмите R, чтобы начать заново.")
+            self.message = (f"{name} одолел человечка, хлеща его по лицу! "
+                            "Нажмите Esc, чтобы выйти в меню.")
             self.update()
 
     def spurt_retaliation(self):
@@ -218,7 +222,7 @@ class CaveMixin:
 
         if self.game_over:
             self.message = (f"{SPURT_NAME} одолел человечка, кусая его клешнёй! "
-                            f"Нажмите R, чтобы начать заново.")
+                            f"Нажмите Esc, чтобы выйти в меню.")
             self.update()
 
     def stop_walking(self):
@@ -250,4 +254,4 @@ class CaveMixin:
     def cave_key_hint(self):
         """Вторая строка подсказок для панели, когда человечек в пещере."""
         return ("Стрелки — идти по гроту, лестница — выход наружу. "
-                "I или E — сумка, R — заново, Esc — в меню.")
+                "I или E — сумка, Esc — в меню.")

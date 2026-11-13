@@ -433,6 +433,18 @@ def build_ores(world):
     return ores
 
 
+def build_villagers(world):
+    """
+    Расставляет жителей деревни по их клеткам на домашнем острове.
+
+    Каждому жителю — свой обмен из таблицы VILLAGE_TRADES: житель стоит
+    на своей клетке, бродит возле хижин и меняет товары с человечком
+    (торговля — клавиша T).
+    """
+    return [{"row": row, "col": col, "trade": index}
+            for index, (row, col) in enumerate(VILLAGER_SPOTS)]
+
+
 def find_start(world):
     """
     Ищет стартовую позицию игрока — домашний остров, клетку START.
@@ -1122,8 +1134,7 @@ def self_check():
     print(f"Скал на карте: {len(rocks)} (прочность {ROCK_STRENGTH}, "
           f"по {STONES_PER_ROCK} камня с каждой) — из камней и брёвен "
           f"человечек мастерит оружие")
-    print(f"Для сигнального костра нужно {SIGNAL_FIRE_LOGS} брёвен, "
-          f"для плота — {RAFT_LOGS}, "
+    print(f"Для плота нужно {RAFT_LOGS} брёвен, "
           f"а на архипелаге можно заготовить {len(trees) * LOGS_PER_TREE}")
 
     crafts = "; ".join(f"{recipe['item']} × {recipe['count']} "
@@ -1326,7 +1337,7 @@ def self_check():
     # В консоль помещается только домашний архипелаг: остальную карту
     # генератор рисует сам, а о ней рассказывают числа выше
     symbols = {WATER: "~", SAND: ".", GRASS: '"', TREE: "T", ROCK: "O",
-               FIRE: "*", CAVE: "C"}
+               FIRE: "*", CAVE: "C", HUT: "h"}
     item_symbols = {BANANA: "b", FISH: "f"}
     print(f"Домашний архипелаг — клетки {HOME_ROW}.."
           f"{HOME_ROW + len(HOME_MAP) - 1} по строкам и {HOME_COL}.."
@@ -1345,7 +1356,7 @@ def self_check():
         print(line)
 
     print("Обозначения: @ человечек, P пират, b банан, f рыба, w оружие, "
-          "* лагерь с костром, C вход в пещеру")
+          "* лагерь с костром, C вход в пещеру, h хижина жителя")
 
     # И самое главное: карта растёт во все стороны. Поставим человечка
     # в юго-восточный угол карты, а потом в северо-западный — генератор

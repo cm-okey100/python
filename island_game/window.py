@@ -136,6 +136,7 @@ class GameWorld(
         self.trees = build_trees(self.world)
         self.rocks = build_rocks(self.world)
         self.ores = build_ores(self.world)
+        self.villagers = build_villagers(self.world)
         self.inventory = {}
 
         # Пещеры — отдельные локации: в каждую ведёт вход-грот на карте,
@@ -174,7 +175,6 @@ class GameWorld(
         self.win_reason = ""        # как человечек спасся: сигнальный костёр
         self.raft_spot = None       # клетка моря, на которой стоит плот
         self.on_raft = False        # человечек плывёт на плоту по морю
-        self.signal_fire = False    # сложен ли сигнальный костёр в лагере
 
         self.message = ""
         self.attack_ready = True

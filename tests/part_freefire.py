@@ -106,3 +106,30 @@ def run(session):
                   world.message)
     session.check("патрон за выстрел в воду потрачен",
                   world.inventory.get(game.PATRON, 0) == 0)
+
+    # 6) Лук со стрелами: дальний бой без патронов.
+    row, col = _line_east(world, game.BOW_RANGE)
+    pirate = {"row": row, "col": col + 3, "health": 100, "damage": 5}
+    world.pirates = [pirate]
+    world.inventory = {game.BOW: 1, game.ARROW: 2}
+    session.check("дальность лука — 10 клеток",
+                  world.fire_range() == game.BOW_RANGE)
+    session.check("выстрел из лука разрешён", world.fire() is True)
+    session.check("стрела ушла из колчана",
+                  world.inventory.get(game.ARROW, 0) == 1)
+    _fly_all_bullets(world)
+    session.check("стрела бьёт по 15",
+                  pirate["health"] == 100 - game.ARROW_DAMAGE,
+                  pirate["health"])
+    session.check("подпись выстрела — лук",
+                  "лук" in world.message, world.message)
+
+    # 7) Стрелы без лука не пускают, без боезапаса стрелять нечем.
+    world.inventory = {game.ARROW: 1}
+    session.check("без лука стрелы не пускают",
+                  world.fire() is False
+                  and world.inventory.get(game.ARROW, 0) == 1)
+    world.inventory = {}
+    session.check("без патронов и стрел стрелять нечем",
+                  world.fire() is False
+                  and "Боезапас" in world.message, world.message)

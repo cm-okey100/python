@@ -12,7 +12,7 @@
 """
 
 from PyQt5.QtCore import QEvent, Qt
-from PyQt5.QtGui import QKeyEvent, QPixmap
+from PyQt5.QtGui import QKeyEvent, QPainter, QPixmap
 
 import island_survival_map as game
 
@@ -82,7 +82,16 @@ def run(session):
                   world.use_item(game.MAP) is True and world.map_open is True)
     world.map_open = False
 
-    # 5) Отрисовка: карта архипелага и карта грота рисуются без ошибок.
+    # 5) Отрисовка: иконка карты, карта архипелага и грота без ошибок.
+    before_icons = len(session.paint_errors)
+    pixmap = QPixmap(48, 48)
+    pixmap.fill()
+    painter = QPainter(pixmap)
+    world.draw_inventory_icon(painter, game.MAP, 24, 24, 48)
+    painter.end()
+    session.check("иконка карты рисуется без ошибок",
+                  len(session.paint_errors) == before_icons)
+
     before_map = len(session.paint_errors)
     pixmap = QPixmap(world.size())
     world.render(pixmap)

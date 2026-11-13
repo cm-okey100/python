@@ -172,10 +172,11 @@ def run(session):
           game.SABER not in saber_cave["items"].values()
           and bananas[0] not in saber_cave["items"], saber_cave["items"])
 
-    # Клавиша R работает и под землёй: игра начинается заново на острове
+    # Клавиши R больше нет, но reset_game по-прежнему собирает мир заново:
+    # игра начинается заново на острове
     world.enter_cave(*saber_cave["mouth"])
-    session.press(Qt.Key_R)
-    session.check("R из пещеры начинает игру заново на острове",
+    world.reset_game()
+    session.check("reset_game из пещеры начинает игру заново на острове",
           world.in_cave is False
           and world.world is not saber_cave["world"]
           and world.health == game.PLAYER_MAX_HEALTH

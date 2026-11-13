@@ -64,14 +64,9 @@ class InventoryMixin:
         Строка о брёвнах для панели: сколько их в руках и что уже готово.
 
         Когда брёвен хватает, рядом с постройкой видно, что её можно
-        собирать: «костёр в лагере: 4/4», «плот у берега: 8/8».
+        собирать: «плот у берега: 8/8».
         """
         logs = self.logs_in_inventory()
-
-        if self.signal_fire:
-            fire = "готов"
-        else:
-            fire = f"{min(logs, SIGNAL_FIRE_LOGS)}/{SIGNAL_FIRE_LOGS}"
 
         if self.raft_spot is not None:
             raft = "готов"
@@ -80,7 +75,7 @@ class InventoryMixin:
 
         bananas_left = sum(1 for item in self.items.values() if item == BANANA)
         fish_left = sum(1 for item in self.items.values() if item == FISH)
-        return (f"Брёвен в руках: {logs}    Костёр в лагере: {fire}    "
+        return (f"Брёвен в руках: {logs}    "
                 f"Плот у берега: {raft}    Бананов на карте: {bananas_left}    "
                 f"Рыбы на берегу: {fish_left}")
 
@@ -121,8 +116,9 @@ class InventoryMixin:
 
         # Что смастерили в мастерской не из оружия: материалы, инструменты
         # и целебные снадобья
-        for item in (PLANKS, ROPE, CHARCOAL, PATRON, TORCH, FLARE, FISHING_ROD,
-                     NET, PADDLE, MAP, CHAINMAIL, BANDAGE, MEDICINE, FIRST_AID,
+        for item in (PLANKS, ROPE, CHARCOAL, PATRON, ARROW, TORCH, FLARE,
+                     FISHING_ROD, NET, PADDLE, MAP, CHAINMAIL, HELMET,
+                     BANDAGE, MEDICINE, FIRST_AID,
                      ORE_ITEM, INGOT, FURNACE_ITEM):
             if self.inventory.get(item, 0) > 0:
                 items.append(item)
@@ -158,9 +154,8 @@ class InventoryMixin:
             return "сырой продукт: варят у костра (C)"
 
         if item == LOG:
-            return (f"материал: плот — {RAFT_LOGS}, сигнальный костёр — "
-                    f"{SIGNAL_FIRE_LOGS}, огонь — {COOK_LOGS}, а в мастерской "
-                    f"(K) — палки и всё остальное")
+            return (f"материал: плот — {RAFT_LOGS}, огонь — {COOK_LOGS}, "
+                    f"а в мастерской (K) — палки и всё остальное")
 
         if item == STONE:
             return ("материал: вместе с палками камень идёт на оружие и "
@@ -173,6 +168,13 @@ class InventoryMixin:
         if item == ORE_ITEM:
             return "сырец: переплавьте у печи (P) в слитки"
 
+        if item == ARROW:
+            return "боезапас лука: стреляйте по X, пока стрелы есть"
+
+        if item == FLARE_GUN:
+            return ("сигнал: выстрелите (E) — спасатели увидят "
+                    "и заберут человечка")
+
         if item == INGOT:
             return ("материал: из слитков в мастерской (K) выходят "
                     "железные инструменты и меч")
@@ -182,6 +184,9 @@ class InventoryMixin:
                 return (f"ствол: выстрел по X на {FIRE_RANGE} клеток — "
                         f"{PATRON_DAMAGE} урона за патрон, а в мастерской "
                         f"(K) из него выходит автомат")
+            if item == BOW:
+                return (f"лук: выстрел по X на {BOW_RANGE} клеток — "
+                        f"по {ARROW_DAMAGE} урона стрелой, пока стрелы есть")
             if item == AUTOMATIC:
                 return (f"ствол: по X стреляет очередями по {AUTOMATIC_BURST} "
                         f"патрона (по {AUTOMATIC_SHOT_DAMAGE} урона) на "
@@ -313,8 +318,7 @@ class InventoryMixin:
 
         if item == LOG:
             self.set_message(f"Брёвна идут на плот ({RAFT_LOGS} у моря), "
-                             f"сигнальный костёр ({SIGNAL_FIRE_LOGS} "
-                             f"в лагере), огонь под котелок (C) и палки "
+                             f"огонь под котелок (C) и палки "
                              f"в мастерской (K).")
             return False
 
@@ -338,8 +342,16 @@ class InventoryMixin:
 
         if item == FLARE:
             self.finish_game("Спасатели увидели сигнальный факел и забрали "
-                             "человечка с острова! R — сыграть снова.",
+                             "человечка с острова! Esc — в меню, чтобы "
+                             "сыграть снова.",
                              won=True, reason=WIN_FLARE)
+            return True
+
+        if item == FLARE_GUN:
+            self.finish_game("Спасатели увидели сигнальную ракетницу "
+                             "и забрали человечка с острова! Esc — в меню, "
+                             "чтобы сыграть снова.",
+                             won=True, reason=WIN_FLARE_GUN)
             return True
 
         if item == MAP:

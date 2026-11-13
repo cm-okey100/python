@@ -54,7 +54,7 @@ class SaveMixin:
         """
         if self.game_over:
             self.set_message("Партия окончена — сохранять нечего. "
-                             "R — начать новую игру.")
+                             "Esc — выйти в меню.")
             return False
 
         if self.in_cave:
@@ -80,13 +80,13 @@ class SaveMixin:
             "crafted": self.crafted,
             "raft_spot": list(self.raft_spot) if self.raft_spot else None,
             "on_raft": self.on_raft,
-            "signal_fire": self.signal_fire,
             "growth_count": self.growth_count,
             "world": self._capture_world(),
             "items": _spots_dict(self.items),
             "trees": _spots_dict(self.trees),
             "rocks": _spots_dict(self.rocks),
             "pirates": [dict(pirate) for pirate in self.pirates],
+            "villagers": [dict(villager) for villager in self.villagers],
             "caves": [self._capture_cave(cave) for cave in self.caves],
         }
 
@@ -146,7 +146,8 @@ class SaveMixin:
             data = json.load(fh)
 
         if data.get("version") != SAVE_VERSION:
-            self.set_message("Сохранение устарело — начните новую игру (R).")
+            self.set_message("Сохранение устарело — выйдите в меню (Esc) "
+                             "и начните новую игру.")
             return False
 
         self.seed = data["seed"]
@@ -161,6 +162,7 @@ class SaveMixin:
             self._restore_cave(saved_cave)
 
         self.pirates = data["pirates"]
+        self.villagers = data.get("villagers", build_villagers(self.world))
         self.player_row = data["player_row"]
         self.player_col = data["player_col"]
         self.facing = tuple(data["facing"])
@@ -180,7 +182,6 @@ class SaveMixin:
         self.raft_spot = (tuple(data["raft_spot"])
                           if data["raft_spot"] else None)
         self.on_raft = data["on_raft"]
-        self.signal_fire = data["signal_fire"]
 
         self.island_count = len(land_islands(self.world))
         self.cave_count = len(self.caves)

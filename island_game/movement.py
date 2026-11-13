@@ -89,6 +89,12 @@ class MovementMixin:
         if self.pirate_at(new_row, new_col) is not None:
             return self.attack(drow, dcol)
 
+        # Житель мирный — через него не проходят, но и не бьют
+        if self.villager_at(new_row, new_col) is not None:
+            self.set_message("Житель мирный — обойдите его "
+                             "или поторгуйте (T).")
+            return False
+
         # Шаг с плота на берег: человечек сходит на сушу, плот ждёт у берега
         if self.on_raft:
             self.on_raft = False
@@ -128,11 +134,6 @@ class MovementMixin:
                 self.drop_selected_item()
             return
 
-        # R — начать игру заново
-        if key == Qt.Key_R:
-            self.reset_game()
-            return
-
         # F5 — сохранить игру, F9 — загрузить сохранение
         if key in (Qt.Key_F5, Qt.Key_F9):
             if not event.isAutoRepeat():
@@ -143,7 +144,7 @@ class MovementMixin:
             return
 
         # Пока карта развёрнута, остальные клавиши ждут: M или Esc —
-        # убрать карту, R — заново, Q — выйти
+        # убрать карту, F5/F9 — сохранить и загрузить
         if self.map_open and key not in (Qt.Key_M,):
             return
 
@@ -245,6 +246,13 @@ class MovementMixin:
         if key == Qt.Key_M:
             if not event.isAutoRepeat():
                 self.toggle_map()
+            return
+
+        # T — торговля: лицом к жителю деревни поменять товары.
+        # Автоповтор пропускаем: одно нажатие — один обмен.
+        if key == Qt.Key_T:
+            if not event.isAutoRepeat():
+                self.trade()
             return
 
         if self.game_over:

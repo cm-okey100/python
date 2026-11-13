@@ -131,10 +131,14 @@ def run(session):
     session.check("пираты остановлены", not session.world.pirate_timer.isActive())
     session.check("шаги после проигрыша не работают", session.world.try_move(0, -1) is False)
     session.check("удары после проигрыша не работают", session.world.attack(0, 1) is False)
-    session.check("в сообщении подсказка про R", "R" in session.world.message, session.world.message)
+    session.check("в сообщении подсказка про Esc", "Esc" in session.world.message, session.world.message)
 
-    session.press(Qt.Key_R)
-    session.check("R начинает игру заново",
+    # Новая игра начинается из меню, а клавиши R больше нет:
+    # сброс делается напрямую, через reset_game()
+    session.check("клавиша R больше ничего не перезапускает",
+          (session.press(Qt.Key_R) or session.world.game_over is True))
+    session.world.reset_game()
+    session.check("reset_game начинает игру заново",
           session.world.game_over is False and session.world.health == game.PLAYER_MAX_HEALTH)
     session.check("пираты вернулись",
           len(session.world.pirates) >= len(game.PIRATE_SPOTS))
