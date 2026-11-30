@@ -95,8 +95,8 @@ class SaveMixin:
         with open(SAVE_PATH, "w", encoding="utf-8") as fh:
             json.dump(data, fh, ensure_ascii=False)
 
-        self.set_message(f"Игра сохранена. F9 — загрузить, "
-                         f"R — начать заново.")
+        self.set_message("Игра сохранена. F9 — загрузить, "
+                         "Esc — выйти в меню.")
         return True
 
     def _capture_world(self):
