@@ -74,18 +74,22 @@ def run(session):
     session.check("через жителя не проходят",
                   world.try_move(0, 1) is False)
 
-    # 4) Торговля: без товара — отказ, с товаром — обмен.
+    # 4) Торговля: у жителей покупают только за слитки.
     trade = game.VILLAGE_TRADES[villager["trade"]]
+    session.check("все обмены в деревне — за слитки",
+                  all(list(t["give"]) == [game.INGOT]
+                      for t in game.VILLAGE_TRADES),
+                  game.VILLAGE_TRADES)
     world.inventory = {}
     _press(world, Qt.Key_T)
-    session.check("без товара обмена нет",
+    session.check("без слитков обмена нет",
                   "Не хватает" in world.message, world.message)
-    world.inventory = {game.BANANA: 2}
+    world.inventory = {game.INGOT: 1}
     _press(world, Qt.Key_T)
-    session.check("T меняет товары с жителем",
+    session.check("T меняет слиток на товар",
                   world.inventory.get(game.PATRON, 0)
                   == trade["get"][game.PATRON]
-                  and game.BANANA not in world.inventory,
+                  and game.INGOT not in world.inventory,
                   world.inventory)
     session.check("житель остался ждать нового обмена",
                   world.villagers[0] == villager)

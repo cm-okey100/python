@@ -834,9 +834,9 @@ HOME_VILLAGERS = [
     (3, 36),    # житель у северной хижины
 ]
 VILLAGE_TRADES = [
-    {"give": {BANANA: 2}, "get": {PATRON: 2}},    # бананы на боезапас
-    {"give": {FISH: 2}, "get": {ROPE: 1}},        # рыба на верёвку
-    {"give": {LOG: 2}, "get": {BANDAGE: 1}},      # брёвна на бинт
+    {"give": {INGOT: 1}, "get": {PATRON: 2}},     # слиток на боезапас
+    {"give": {INGOT: 1}, "get": {ARROW: 4}},      # слиток на стрелы
+    {"give": {INGOT: 1}, "get": {BANDAGE: 1}},    # слиток на бинт
 ]
 VILLAGE_RADIUS = 3      # жители бродят не дальше этого от центра деревни
 

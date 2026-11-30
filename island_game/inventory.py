@@ -177,7 +177,8 @@ class InventoryMixin:
 
         if item == INGOT:
             return ("материал: из слитков в мастерской (K) выходят "
-                    "железные инструменты и меч")
+                    "железные инструменты и меч, а у жителей на них "
+                    "покупают товары (T)")
 
         if item in WEAPON_DAMAGE:
             if item == FIREWEAPON:
