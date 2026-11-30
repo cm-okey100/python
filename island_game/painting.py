@@ -188,65 +188,66 @@ class PaintingMixin:
 
         # Объекты поверх клетки
         if tile == TREE:
-            # Энт — дерево-человек: ствол-тело, корни-ноги, ветви-руки
-            # и кудрявая крона-голова с лицом
+            # Дерево: ствол с корнями и пышная крона из нескольких
+            # ярусов листвы, с бликами на свету
             painter.setPen(QPen(QColor(96, 62, 24), 2))
-            painter.setBrush(QColor(150, 100, 54))
-            painter.drawRoundedRect(QRectF(x + 13, y + 13, 14, 18), 4, 4)
+            painter.setBrush(QColor(140, 94, 50))
+            trunk = QPolygonF([
+                QPointF(x + 17, y + 38), QPointF(x + 16, y + 15),
+                QPointF(x + 24, y + 15), QPointF(x + 23, y + 38),
+            ])
+            painter.drawPolygon(trunk)
 
-            # Ноги-корни
-            painter.setPen(QPen(QColor(96, 62, 24), 3, Qt.SolidLine,
+            # Корни у подножия
+            painter.setPen(QPen(QColor(96, 62, 24), 2, Qt.SolidLine,
                                 Qt.RoundCap))
-            painter.drawLine(QPoint(x + 17, y + 31), QPoint(x + 15, y + 37))
-            painter.drawLine(QPoint(x + 23, y + 31), QPoint(x + 25, y + 37))
+            painter.drawLine(QPoint(x + 17, y + 36), QPoint(x + 13, y + 39))
+            painter.drawLine(QPoint(x + 23, y + 36), QPoint(x + 27, y + 39))
 
-            # Руки-ветви
-            painter.setPen(QPen(QColor(120, 80, 40), 3, Qt.SolidLine,
-                                Qt.RoundCap))
-            painter.drawLine(QPoint(x + 14, y + 17), QPoint(x + 7, y + 23))
-            painter.drawLine(QPoint(x + 26, y + 17), QPoint(x + 33, y + 23))
+            # Крона: три яруса листвы от тёмного к светлому
+            painter.setPen(QPen(QColor(18, 66, 36), 2))
+            painter.setBrush(QColor(30, 100, 52))
+            painter.drawEllipse(QRectF(x + 6, y + 12, 28, 14))
+            painter.setBrush(QColor(40, 122, 62))
+            painter.drawEllipse(QRectF(x + 9, y + 4, 22, 13))
+            painter.setBrush(QColor(56, 140, 74))
+            painter.drawEllipse(QRectF(x + 14, y + 1, 13, 9))
 
-            # Крона-голова из листвы
-            painter.setPen(QPen(QColor(20, 60, 35), 2))
-            painter.setBrush(QColor(24, 110, 60))
-            painter.drawEllipse(QRectF(x + 8, y + 1, 24, 15))
-            painter.drawEllipse(QRectF(x + 5, y + 5, 12, 10))
-            painter.drawEllipse(QRectF(x + 23, y + 5, 12, 10))
-
-            # Лицо энта
+            # Блики на листве
             painter.setPen(Qt.NoPen)
-            painter.setBrush(QColor(240, 240, 230))
-            painter.drawEllipse(QPoint(x + 17, y + 9), 2, 2)
-            painter.drawEllipse(QPoint(x + 23, y + 9), 2, 2)
+            painter.setBrush(QColor(120, 190, 120, 150))
+            painter.drawEllipse(QRectF(x + 12, y + 7, 6, 3))
+            painter.drawEllipse(QRectF(x + 11, y + 16, 5, 3))
         elif tile == ROCK:
-            # Каменный человек: глыба-тело, голова-валун, руки и ноги
-            # из камня и серьёзное лицо
-            painter.setPen(QPen(QColor(70, 70, 76), 3, Qt.SolidLine,
-                                Qt.RoundCap))
-            painter.setBrush(QColor(170, 170, 176))
-
-            # Ноги
-            painter.drawLine(QPoint(x + 15, y + 32), QPoint(x + 14, y + 37))
-            painter.drawLine(QPoint(x + 25, y + 32), QPoint(x + 26, y + 37))
-
-            # Руки
-            painter.drawLine(QPoint(x + 11, y + 18), QPoint(x + 5, y + 24))
-            painter.drawLine(QPoint(x + 29, y + 18), QPoint(x + 35, y + 24))
-
-            # Тело-глыба и голова-валун
+            # Валун: неровный камень с гранями, трещиной и бликом
+            rock = QPolygonF([
+                QPointF(x + 6, y + 32), QPointF(x + 5, y + 20),
+                QPointF(x + 10, y + 10), QPointF(x + 20, y + 6),
+                QPointF(x + 30, y + 10), QPointF(x + 34, y + 20),
+                QPointF(x + 33, y + 32),
+            ])
             painter.setPen(QPen(QColor(70, 70, 76), 2))
-            painter.drawRoundedRect(QRectF(x + 10, y + 14, 20, 19), 5, 5)
-            painter.drawEllipse(QRectF(x + 13, y + 3, 14, 12))
+            painter.setBrush(QColor(158, 158, 166))
+            painter.drawPolygon(rock)
 
-            # Трещина на глыбе
-            painter.setPen(QPen(QColor(90, 90, 96), 1))
-            painter.drawLine(QPoint(x + 15, y + 20), QPoint(x + 20, y + 26))
-
-            # Глаза
+            # Тёмная нижняя грань
+            shade = QPolygonF([
+                QPointF(x + 6, y + 32), QPointF(x + 33, y + 32),
+                QPointF(x + 34, y + 20), QPointF(x + 24, y + 24),
+                QPointF(x + 12, y + 26),
+            ])
             painter.setPen(Qt.NoPen)
-            painter.setBrush(QColor(50, 52, 60))
-            painter.drawEllipse(QPoint(x + 17, y + 9), 1, 1)
-            painter.drawEllipse(QPoint(x + 23, y + 9), 1, 1)
+            painter.setBrush(QColor(126, 126, 134))
+            painter.drawPolygon(shade)
+
+            # Блик на верхней грани
+            painter.setBrush(QColor(198, 198, 206))
+            painter.drawEllipse(QRectF(x + 11, y + 10, 9, 5))
+
+            # Трещина
+            painter.setPen(QPen(QColor(96, 96, 104), 1))
+            painter.drawLine(QPoint(x + 20, y + 14), QPoint(x + 18, y + 24))
+            painter.drawLine(QPoint(x + 18, y + 24), QPoint(x + 22, y + 29))
         elif tile == FIRE:
             painter.setBrush(QColor(230, 140, 40))
             painter.setPen(QPen(QColor(150, 70, 20), 2))
@@ -302,35 +303,32 @@ class PaintingMixin:
                 step_y = y + 12 + step * 8
                 painter.drawLine(QPoint(x + 12, step_y), QPoint(x + 28, step_y))
         elif tile == ORE:
-            # Рудный человечек: каменное тело с сияющими кристаллами —
-            # кристаллы растут из головы и плеч, как у жилы в скале
-            painter.setPen(QPen(QColor(30, 32, 44), 3, Qt.SolidLine,
-                                Qt.RoundCap))
-            painter.setBrush(QColor(96, 100, 118))
-
-            # Ноги
-            painter.drawLine(QPoint(x + 15, y + 32), QPoint(x + 14, y + 37))
-            painter.drawLine(QPoint(x + 25, y + 32), QPoint(x + 26, y + 37))
-
-            # Руки
-            painter.drawLine(QPoint(x + 11, y + 18), QPoint(x + 5, y + 24))
-            painter.drawLine(QPoint(x + 29, y + 18), QPoint(x + 35, y + 24))
-
-            # Тело и голова
+            # Рудная жила: тёмный валун, из которого торчат сияющие
+            # кристаллы
+            rock = QPolygonF([
+                QPointF(x + 6, y + 32), QPointF(x + 5, y + 20),
+                QPointF(x + 10, y + 10), QPointF(x + 20, y + 6),
+                QPointF(x + 30, y + 10), QPointF(x + 34, y + 20),
+                QPointF(x + 33, y + 32),
+            ])
             painter.setPen(QPen(QColor(30, 32, 44), 2))
-            painter.drawRoundedRect(QRectF(x + 10, y + 14, 20, 19), 5, 5)
-            painter.drawEllipse(QRectF(x + 13, y + 3, 14, 12))
+            painter.setBrush(QColor(72, 76, 94))
+            painter.drawPolygon(rock)
 
-            # Глаза светятся в темноте грота
+            # Тёмная нижняя грань
+            shade = QPolygonF([
+                QPointF(x + 6, y + 32), QPointF(x + 33, y + 32),
+                QPointF(x + 34, y + 20), QPointF(x + 24, y + 24),
+                QPointF(x + 12, y + 26),
+            ])
             painter.setPen(Qt.NoPen)
-            painter.setBrush(QColor(120, 220, 245))
-            painter.drawEllipse(QPoint(x + 17, y + 9), 1, 1)
-            painter.drawEllipse(QPoint(x + 23, y + 9), 1, 1)
+            painter.setBrush(QColor(56, 60, 76))
+            painter.drawPolygon(shade)
 
-            # Кристаллы из головы и плеч
-            for dx, dy, w, h in ((16, -4, 8, 10), (8, 12, 6, 9), (26, 12, 6, 9)):
-                painter.setBrush(QColor(96, 200, 235))
+            # Кристаллы, торчащие из валуна
+            for dx, dy, w, h in ((14, 2, 8, 12), (7, 14, 6, 10), (27, 14, 6, 10)):
                 painter.setPen(QPen(QColor(30, 32, 44), 1))
+                painter.setBrush(QColor(96, 200, 235))
                 painter.drawPolygon(QPolygonF([
                     QPointF(x + dx + w / 2, y + dy),
                     QPointF(x + dx, y + dy + h),
