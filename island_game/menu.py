@@ -350,7 +350,7 @@ class MenuWindow(QWidget):
 
         if self.game.load_game():
             self.game.resume_game()
-            self.game.show()
+            self.game.showMaximized()
             self.hide()
         else:
             self.saves_status.setText(self.game.message)
@@ -363,7 +363,7 @@ class MenuWindow(QWidget):
         if self.game is not None and not self.game.game_over:
             # Партия ждёт на паузе: продолжаем с того же места
             self.game.resume_game()
-            self.game.show()
+            self.game.showMaximized()
             self.hide()
             return
 
@@ -373,7 +373,7 @@ class MenuWindow(QWidget):
         self.game.setAttribute(Qt.WA_DeleteOnClose, True)
         self.game.destroyed.connect(self.on_game_closed)
         self.game.on_exit = self.on_game_exited
-        self.game.show()
+        self.game.showMaximized()
         self.hide()
 
     def _drop_game(self):

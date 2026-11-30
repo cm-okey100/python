@@ -3,7 +3,7 @@
 
 from PyQt5.QtCore import QPoint, QPointF, QRectF, Qt
 from PyQt5.QtGui import (QColor, QFont, QPainter, QPainterPath, QPen,
-                         QPolygonF, QRadialGradient)
+                         QPixmap, QPolygonF, QRadialGradient)
 
 from .config import *                # noqa: F401,F403
 from .texts import *                 # noqa: F401,F403
@@ -52,9 +52,40 @@ class PaintingMixin:
 
         return origin_col, origin_row
 
+    def scene_rect(self):
+        """
+        Где на окне лежит игровая сцена.
+
+        Сцена рисуется в логическом размере (VIEW_COLS x VIEW_ROWS клеток)
+        и растягивается на всё окно с сохранением пропорций: на большом
+        экране игра заполняет его целиком, по краям — полосы фона.
+        """
+        scene_w = VIEW_COLS * TILE_SIZE
+        scene_h = VIEW_ROWS * TILE_SIZE
+        scale = min(self.width() / scene_w, self.height() / scene_h)
+        width = scene_w * scale
+        height = scene_h * scale
+        return QRectF((self.width() - width) / 2,
+                      (self.height() - height) / 2, width, height)
+
+    def to_scene(self, pos):
+        """Переводит точку окна в координаты сцены (для щелчков мыши)."""
+        rect = self.scene_rect()
+        scale = rect.width() / (VIEW_COLS * TILE_SIZE)
+        return QPointF((pos.x() - rect.x()) / scale,
+                       (pos.y() - rect.y()) / scale)
+
     def paintEvent(self, event):
-        """Рисует карту, объекты, человечка и панель с подсказкой."""
-        painter = QPainter(self)
+        """
+        Рисует сцену в логическом размере и растягивает её на окно.
+
+        Логика и раскладка остаются в клетках 21 x 15, а окно любого
+        размера показывает ту же картинку крупнее: так игра заполняет
+        весь экран, не ломая координаты клеток.
+        """
+        scene = QPixmap(VIEW_COLS * TILE_SIZE, VIEW_ROWS * TILE_SIZE)
+        scene.fill(COLOR_BG)
+        painter = QPainter(scene)
         painter.setRenderHint(QPainter.Antialiasing)
 
         origin_col, origin_row = self.camera_origin()
@@ -131,7 +162,7 @@ class PaintingMixin:
         if self.message:
             painter.setPen(QPen(COLOR_MESSAGE))
             painter.setFont(QFont("DejaVu Sans", 10, QFont.Bold))
-            painter.drawText(QRectF(10, 8, self.width() - 20, 20),
+            painter.drawText(QRectF(10, 8, (VIEW_COLS * TILE_SIZE) - 20, 20),
                              Qt.AlignLeft | Qt.AlignVCenter, self.message)
 
         # Затемнение и надпись, если пираты одолели человечка
@@ -149,6 +180,15 @@ class PaintingMixin:
         # Развёрнутая карта окрестностей поверх мира (клавиша M)
         if self.map_open:
             self.draw_map(painter)
+
+        painter.end()
+
+        # Готовую сцену растягиваем на всё окно с сохранением пропорций
+        screen = QPainter(self)
+        screen.setRenderHint(QPainter.SmoothPixmapTransform)
+        screen.fillRect(self.rect(), COLOR_BG)
+        screen.drawPixmap(self.scene_rect(), scene, QRectF(scene.rect()))
+        screen.end()
 
     def draw_item(self, painter, screen_row, screen_col, item):
         """Рисует лежащий на земле предмет: банан, рыбу или оружие."""
@@ -432,7 +472,7 @@ class PaintingMixin:
 
         painter.setPen(Qt.NoPen)
         painter.setBrush(light)
-        painter.drawRect(0, 0, self.width(), VIEW_ROWS * TILE_SIZE)
+        painter.drawRect(0, 0, (VIEW_COLS * TILE_SIZE), VIEW_ROWS * TILE_SIZE)
 
         painter.restore()
 
@@ -949,7 +989,7 @@ class PaintingMixin:
 
         painter.setPen(Qt.NoPen)
         painter.setBrush(QColor(10, 12, 18, 200))
-        painter.drawRect(0, 0, self.width(), VIEW_ROWS * TILE_SIZE)
+        painter.drawRect(0, 0, (VIEW_COLS * TILE_SIZE), VIEW_ROWS * TILE_SIZE)
 
         if self.won:
             title = WIN_TITLES.get(self.win_reason, "Человечек спасся с острова!")
@@ -958,7 +998,7 @@ class PaintingMixin:
 
         painter.setPen(QPen(COLOR_MESSAGE))
         painter.setFont(QFont("DejaVu Sans", 18, QFont.Bold))
-        painter.drawText(QRectF(0, 0, self.width(), VIEW_ROWS * TILE_SIZE),
+        painter.drawText(QRectF(0, 0, (VIEW_COLS * TILE_SIZE), VIEW_ROWS * TILE_SIZE),
                          Qt.AlignCenter | Qt.TextWordWrap,
                          f"{title}\n\n"
                          f"Повержено пиратов: {self.defeated}\n"
@@ -2265,7 +2305,7 @@ class PaintingMixin:
         tile = MAP_TILE
         width = MAP_VIEW_COLS * tile
         height = MAP_VIEW_ROWS * tile
-        left = (self.width() - width) // 2
+        left = ((VIEW_COLS * TILE_SIZE) - width) // 2
         top = (VIEW_ROWS * TILE_SIZE - height) // 2
         row0 = self.player_row - MAP_VIEW_ROWS // 2
         col0 = self.player_col - MAP_VIEW_COLS // 2
@@ -2500,7 +2540,7 @@ class PaintingMixin:
 
         painter.setPen(QPen(COLOR_HINT))
         painter.setFont(QFont("DejaVu Sans", 9))
-        right = self.width() - 210
+        right = (VIEW_COLS * TILE_SIZE) - 210
 
         if first > 0:
             painter.drawText(QPoint(right, 92), f"↑ ещё {first} выше")
@@ -2522,7 +2562,7 @@ class PaintingMixin:
 
         painter.setPen(Qt.NoPen)
         painter.setBrush(QColor(10, 12, 18, 215))
-        painter.drawRect(0, 0, self.width(), VIEW_ROWS * TILE_SIZE)
+        painter.drawRect(0, 0, (VIEW_COLS * TILE_SIZE), VIEW_ROWS * TILE_SIZE)
 
         painter.setPen(QPen(COLOR_TITLE))
         painter.setFont(QFont("DejaVu Sans", 13, QFont.Bold))
@@ -2557,7 +2597,7 @@ class PaintingMixin:
                 if index == selected:
                     painter.setPen(QPen(COLOR_SLOT, 1))
                     painter.setBrush(COLOR_SLOT_BG)
-                    painter.drawRect(24, y - 18, self.width() - 48, 24)
+                    painter.drawRect(24, y - 18, (VIEW_COLS * TILE_SIZE) - 48, 24)
 
                 self.draw_inventory_icon(painter, item, 40, y - 6, 18)
 
@@ -2588,7 +2628,7 @@ class PaintingMixin:
 
         painter.setPen(Qt.NoPen)
         painter.setBrush(QColor(10, 12, 18, 215))
-        painter.drawRect(0, 0, self.width(), VIEW_ROWS * TILE_SIZE)
+        painter.drawRect(0, 0, (VIEW_COLS * TILE_SIZE), VIEW_ROWS * TILE_SIZE)
 
         painter.setPen(QPen(COLOR_TITLE))
         painter.setFont(QFont("DejaVu Sans", 13, QFont.Bold))
@@ -2633,7 +2673,7 @@ class PaintingMixin:
             if index == selected:
                 painter.setPen(QPen(COLOR_SLOT, 1))
                 painter.setBrush(COLOR_SLOT_BG)
-                painter.drawRect(24, y - 20, self.width() - 48, 28)
+                painter.drawRect(24, y - 20, (VIEW_COLS * TILE_SIZE) - 48, 28)
 
             self.draw_inventory_icon(painter, recipe["item"], 40, y - 7, 20)
 

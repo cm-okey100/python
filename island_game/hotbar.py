@@ -119,7 +119,7 @@ class HotbarMixin:
         size = HOTBAR_SLOT_SIZE
         step = size + HOTBAR_STEP
         width = HOTBAR_SLOTS * step - HOTBAR_STEP
-        left = (self.width() - width) // 2
+        left = ((VIEW_COLS * TILE_SIZE) - width) // 2
         top = VIEW_ROWS * TILE_SIZE - HOTBAR_BOTTOM_MARGIN - size
         return left, top, size, step
 
@@ -200,7 +200,8 @@ class HotbarMixin:
             event.accept()
             return
 
-        index = self.hotbar_slot_at(event.pos())
+        pos = self.to_scene(event.pos())
+        index = self.hotbar_slot_at(pos)
         if index is not None:
             if event.button() == Qt.RightButton:
                 self.use_hotbar_item()
@@ -217,8 +218,8 @@ class HotbarMixin:
         origin_col, origin_row = self.camera_origin()
         px = (self.player_col - origin_col) * TILE_SIZE + TILE_SIZE // 2
         py = (self.player_row - origin_row) * TILE_SIZE + TILE_SIZE // 2
-        dx = event.pos().x() - px
-        dy = event.pos().y() - py
+        dx = pos.x() - px
+        dy = pos.y() - py
         if dx == 0 and dy == 0:
             event.accept()
             return
