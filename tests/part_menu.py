@@ -2,14 +2,15 @@
 """
 Раздел 31. Главное меню: стартовый экран, из которого переходят в игру.
 
-При запуске показывается меню с кнопками «Играть», «Управление» и
-«Выход»: «Играть» открывает игровой мир, закрытие мира (Q или Esc)
-возвращает меню, «Управление» переключает страницу с клавишами.
-Клавиши ↑ ↓ листают кнопки, Enter нажимает выбранную.
+При запуске показывается меню с кнопками «Играть», «Управление»,
+«Сохранения» и «Выход»: «Играть» открывает игровой мир или продолжает
+партию на паузе, Esc в игре ставит её на паузу и возвращает в меню,
+«Управление» переключает страницу с клавишами, «Сохранения» пишет
+и загружает партию прямо из меню.
 
 Раздел работает со своим окном меню, чтобы не трогать общую сцену,
 которую передают друг другу остальные разделы. Закрытое окно удаляется
-отложенно, поэтому после Q в игре сцена прогоняет накопившиеся события
+отложенно, поэтому после Esc в игре сцена прогоняет накопившиеся события
 Qt — без этого меню вернулось бы только в живом цикле событий.
 """
 
@@ -31,12 +32,12 @@ def run(session):
     menu = game.MenuWindow()
     menu.show()
 
-    # 1) Главная страница: название и три кнопки.
+    # 1) Главная страница: название и четыре кнопки.
     session.check("меню открылось на главной странице",
                   menu.pages.currentIndex() == 0)
-    session.check("в меню три кнопки: играть, управление, выход",
+    session.check("в меню четыре кнопки: играть, управление, сохранения, выход",
                   [button.text() for button in menu.buttons]
-                  == ["Играть", "Управление", "Выход"])
+                  == ["Играть", "Управление", "Сохранения", "Выход"])
     session.check("выбрана кнопка «Играть»", menu.focused == 0)
 
     # 1б) Фон меню: картинка острова загрузилась и рисуется без ошибок.
@@ -52,11 +53,13 @@ def run(session):
     _press(menu, Qt.Key_Down)
     session.check("стрелка вниз выбирает «Управление»", menu.focused == 1)
     _press(menu, Qt.Key_Down)
-    session.check("стрелка вниз выбирает «Выход»", menu.focused == 2)
+    session.check("стрелка вниз выбирает «Сохранения»", menu.focused == 2)
+    _press(menu, Qt.Key_Down)
+    session.check("стрелка вниз выбирает «Выход»", menu.focused == 3)
     _press(menu, Qt.Key_Down)
     session.check("список кнопок круговой — снова «Играть»", menu.focused == 0)
     _press(menu, Qt.Key_Up)
-    session.check("стрелка вверх возвращает «Выход»", menu.focused == 2)
+    session.check("стрелка вверх возвращает «Выход»", menu.focused == 3)
 
     # 3) Enter нажимает выбранную кнопку: «Управление» переключает страницу.
     menu._select_button(0)
@@ -73,20 +76,53 @@ def run(session):
     session.check("игровой мир создан", isinstance(menu.game, game.GameWorld))
     session.check("меню спрятано, пока идёт игра", not menu.isVisible())
 
-    # 5) Esc в игре закрывает мир и возвращает меню (как в Minecraft).
+    # 5) Esc в игре — пауза: мир замирает и прячется за меню, а «Играть»
+    # продолжает ту же партию с того же места (как в Minecraft).
     _press(menu.game, Qt.Key_Escape)
-    session.app.processEvents()
-    session.app.sendPostedEvents(None, QEvent.DeferredDelete)
-    session.check("Esc закрыла игровой мир", menu.game is None)
+    session.check("Esc поставила партию на паузу",
+                  menu.game is not None
+                  and not menu.game.pirate_timer.isActive())
     session.check("меню снова на первом плане", menu.isVisible())
-
-    # 6) После возврата можно сыграть ещё раз: мир собирается заново.
+    paused_game = menu.game
     menu.start_game()
-    session.check("вторая партия открывает новый мир",
-                  isinstance(menu.game, game.GameWorld))
+    session.check("«Играть» продолжает партию с паузы",
+                  menu.game is paused_game
+                  and menu.game.pirate_timer.isActive()
+                  and not menu.isVisible())
+
+    # 6) Страница «Сохранения»: сохранить партию из меню и загрузить.
+    import os
+    import tempfile
+    import island_game.saves as saves
+    tmp = tempfile.mkdtemp()
+    saves.SAVE_DIR = tmp
+    saves.SAVE_PATH = os.path.join(tmp, "savegame.json")
+
+    _press(menu.game, Qt.Key_Escape)     # пауза, меню на первом плане
+    menu.show_saves()
+    session.check("«Сохранения» — третья страница меню",
+                  menu.pages.currentIndex() == 2)
+    session.check("страница видит партию на паузе",
+                  "паузе" in menu.saves_status.text(), menu.saves_status.text())
+    menu.save_from_menu()
+    session.check("кнопка сохранила партию", os.path.exists(saves.SAVE_PATH))
+
+    menu.load_from_menu()
+    session.check("загрузка из меню сразу продолжает игру",
+                  menu.game.isVisible() and not menu.isVisible()
+                  and menu.game.pirate_timer.isActive())
     _press(menu.game, Qt.Key_Escape)
+
+    # 7) После конца партии «Играть» начинает новую.
+    menu.game.hurt_player(999, "Пираты одолели человечка.")
+    _press(menu.game, Qt.Key_Escape)
+    old_game = menu.game
+    menu.start_game()
+    session.check("после финала «Играть» собирает новый мир",
+                  menu.game is not old_game
+                  and menu.game.game_over is False)
+    menu.game.close()
     session.app.processEvents()
     session.app.sendPostedEvents(None, QEvent.DeferredDelete)
-    session.check("и второй мир закрывается в меню", menu.game is None)
 
     menu.close()

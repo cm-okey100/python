@@ -114,7 +114,7 @@ def run(session):
     saves.SAVE_PATH = os.path.join(tmp, "savegame.json")
     moved = world.villagers[0]
     moved["row"] += 1
-    _press(world, Qt.Key_F5)
+    _press(world, Qt.Key_P)
     world.reset_game()
     _press(world, Qt.Key_F9)
     loaded = world.villagers[0]

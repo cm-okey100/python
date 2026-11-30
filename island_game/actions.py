@@ -678,7 +678,7 @@ class ActionMixin:
         self.world[row][col] = FURNACE
 
         self.set_message("Печь стоит! Встань рядом, повернись к ней "
-                         "и плавь руду (P): 1 руда + 1 бревно = 1 слиток.")
+                         "и плавь руду (V): 1 руда + 1 бревно = 1 слиток.")
         self.update()
         return True
 

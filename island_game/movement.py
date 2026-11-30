@@ -116,7 +116,7 @@ class MovementMixin:
 
         if key == Qt.Key_Escape:
             # Esc сначала закрывает то, что открыто: карту, мастерскую
-            # или сумку — и лишь затем игру (как в Minecraft)
+            # или сумку — и лишь затем уходит в меню (как в Minecraft)
             if self.map_open:
                 self.toggle_map()
             elif self.craft_open:
@@ -124,7 +124,7 @@ class MovementMixin:
             elif self.inventory_open:
                 self.toggle_inventory()
             else:
-                self.close()
+                self.exit_to_menu()
             return
 
         # Q — выбросить предмет из выбранного слота, как в Minecraft.
@@ -134,17 +134,17 @@ class MovementMixin:
                 self.drop_selected_item()
             return
 
-        # F5 — сохранить игру, F9 — загрузить сохранение
-        if key in (Qt.Key_F5, Qt.Key_F9):
+        # P — сохранить игру, F9 — загрузить сохранение
+        if key in (Qt.Key_P, Qt.Key_F9):
             if not event.isAutoRepeat():
-                if key == Qt.Key_F5:
+                if key == Qt.Key_P:
                     self.save_game()
                 else:
                     self.load_game()
             return
 
         # Пока карта развёрнута, остальные клавиши ждут: M или Esc —
-        # убрать карту, F5/F9 — сохранить и загрузить
+        # убрать карту, P/F9 — сохранить и загрузить
         if self.map_open and key not in (Qt.Key_M,):
             return
 
@@ -234,9 +234,9 @@ class MovementMixin:
                 self.fish_from_raft()
             return
 
-        # P — плавка: у печи человечек переплавляет руду в слиток
+        # V — плавка: у печи человечек переплавляет руду в слиток
         # (тратит 1 руду и 1 бревно на огонь). Автоповтор пропускаем.
-        if key == Qt.Key_P:
+        if key == Qt.Key_V:
             if not event.isAutoRepeat():
                 self.smelt()
             return

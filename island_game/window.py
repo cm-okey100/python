@@ -68,6 +68,10 @@ class GameWorld(
                     VIEW_ROWS * TILE_SIZE + PANEL_HEIGHT)
         self.setStyleSheet(f"background-color: {COLOR_BG.name()};")
 
+        # Точка входа: меню прячет игру вместо закрытия — сессия
+        # продолжается кнопкой «Играть»
+        self.on_exit = None
+
         # Таймер для движения при удержании клавиши
         self.timer = QTimer(self)
         self.timer.setInterval(MOVE_DELAY_MS)
@@ -206,3 +210,36 @@ class GameWorld(
         # Если предмет лежит прямо под человечком, подбираем его сразу
         self.pick_up()
         self.update()
+
+    # -----------------------------------------------------------------
+    # Пауза: меню прячет игру, а не закрывает её
+    # -----------------------------------------------------------------
+    def pause_game(self):
+        """Останавливает таймеры игры: пока меню на экране, мир замирает."""
+        self.timer.stop()
+        self.pirate_timer.stop()
+        self.hunger_timer.stop()
+        self.message_timer.stop()
+
+    def resume_game(self):
+        """Снимает игру с паузы, если партия ещё идёт."""
+        if self.game_over:
+            return
+        self.pirate_timer.start()
+        self.hunger_timer.start()
+
+    def exit_to_menu(self):
+        """
+        Прячет игру за меню (Q или Esc): партия не кончается.
+
+        Меню показывается через on_exit, а мир ждёт на паузе — его можно
+        продолжить кнопкой «Играть» или сохранить со страницы «Сохранения».
+        Без меню (в тестах) окно просто закрывается.
+        """
+        self.pause_game()
+        self.hide()
+        on_exit = getattr(self, "on_exit", None)
+        if on_exit is not None:
+            on_exit()
+        else:
+            self.close()

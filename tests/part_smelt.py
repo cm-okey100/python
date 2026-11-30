@@ -132,13 +132,13 @@ def run(session):
 
     # 4) Плавка (P): руда + бревно = слиток; без печи, руды и брёвен нельзя.
     world.inventory = {game.ORE_ITEM: 1, game.LOG: 1}
-    _press(world, Qt.Key_P)
-    session.check("у печи P плавит руду", world.smelting is True)
+    _press(world, Qt.Key_V)
+    session.check("у печи V плавит руду", world.smelting is True)
     session.check("руда ушла в печь",
                   world.inventory.get(game.ORE_ITEM, 0) == 0)
     session.check("бревно ушло на огонь",
                   world.inventory.get(game.LOG, 0) == 0)
-    _press(world, Qt.Key_P)
+    _press(world, Qt.Key_V)
     session.check("вторую плавку сразу не начать", world.smelting is True)
     session.check("слиток вынули из печи",
                   world.finish_smelting() is True
@@ -146,17 +146,17 @@ def run(session):
 
     world.reset_game()
     world.inventory = {game.ORE_ITEM: 1, game.LOG: 1}
-    _press(world, Qt.Key_P)
+    _press(world, Qt.Key_V)
     session.check("без печи плавить нечем", world.smelting is None)
 
     world.inventory = {game.FURNACE_ITEM: 1}
     _place_furnace_ahead(world)
     world.inventory = {game.LOG: 1}
-    _press(world, Qt.Key_P)
+    _press(world, Qt.Key_V)
     session.check("без руды плавить нечего", world.smelting is None)
 
     world.inventory = {game.ORE_ITEM: 1}
-    _press(world, Qt.Key_P)
+    _press(world, Qt.Key_V)
     session.check("без брёвен огонь под плавку не разжечь",
                   world.smelting is None)
 
@@ -257,8 +257,8 @@ def run(session):
     world.reset_game()
     world.inventory = {game.FURNACE_ITEM: 1, game.ORE_ITEM: 1, game.LOG: 1}
     _place_furnace_ahead(world)
-    _press(world, Qt.Key_P)
-    session.check("печь реально плавит после B и P", world.smelting is True)
+    _press(world, Qt.Key_V)
+    session.check("печь реально плавит после B и V", world.smelting is True)
     before_final = len(session.paint_errors)
     pixmap = QPixmap(world.size())
     world.render(pixmap)

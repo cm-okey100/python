@@ -166,7 +166,7 @@ class InventoryMixin:
                     "есть патроны")
 
         if item == ORE_ITEM:
-            return "сырец: переплавьте у печи (P) в слитки"
+            return "сырец: переплавьте у печи (V) в слитки"
 
         if item == ARROW:
             return "боезапас лука: стреляйте по X, пока стрелы есть"

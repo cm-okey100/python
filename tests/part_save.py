@@ -57,8 +57,8 @@ def run(session):
     world.inventory[game.LOG] = 2
     world.hunger = 42
     world.pirates = [{"row": 60, "col": 70, "health": 13}]
-    _press(world, Qt.Key_F5)
-    session.check("F5 пишет сохранение", os.path.exists(saves.SAVE_PATH))
+    _press(world, Qt.Key_P)
+    session.check("P пишет сохранение", os.path.exists(saves.SAVE_PATH))
 
     # 3) Ломаем состояние — и F9 возвращает его обратно.
     world.reset_game()
@@ -99,7 +99,7 @@ def run(session):
     loot_spot = sorted(cave["items"])[0]
     cave["items"].pop(loot_spot)
     world.leave_cave()
-    _press(world, Qt.Key_F5)
+    _press(world, Qt.Key_P)
 
     world.reset_game()
     _press(world, Qt.Key_F9)
@@ -121,7 +121,7 @@ def run(session):
     # 5) Загрузка работает и после проигрыша.
     world.reset_game()
     world.health = 42
-    _press(world, Qt.Key_F5)
+    _press(world, Qt.Key_P)
     world.hurt_player(999, "Пираты одолели человечка.")
     session.check("партия проиграна", world.game_over is True)
     session.check("после проигрыша сохранять нечего",

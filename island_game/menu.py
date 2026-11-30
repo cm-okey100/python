@@ -63,7 +63,7 @@ CONTROLS_SECTIONS = (
         ("B у моря", "собрать плот"),
         ("B с печью", "поставить печь"),
         ("C у костра", "поставить котелок на огонь"),
-        ("P у печи", "плавка: руда + бревно = слиток"),
+        ("V у печи", "плавка: руда + бревно = слиток"),
         ("G на плоту", "рыбачить"),
         ("T у жителя", "поторговать с деревней"),
         ("M", "карта окрестностей"),
@@ -76,8 +76,8 @@ CONTROLS_SECTIONS = (
         ("K", "мастерская"),
     )),
     ("Игра", (
-        ("F5 / F9", "сохранить / загрузить партию"),
-        ("Esc", "закрыть окно, выйти в меню"),
+        ("P / F9", "сохранить / загрузить партию"),
+        ("Esc", "пауза: закрыть окно, выйти в меню"),
     )),
 )
 
@@ -121,11 +121,13 @@ class MenuWindow(QWidget):
         self.pages = QStackedLayout(self)
         self.pages.addWidget(self._main_page())
         self.pages.addWidget(self._controls_page())
+        self.pages.addWidget(self._saves_page())
 
         self.buttons = [self.play_button, self.help_button,
-                        self.quit_button]
+                        self.saves_button, self.quit_button]
         self.play_button.clicked.connect(self.start_game)
         self.help_button.clicked.connect(self.show_controls)
+        self.saves_button.clicked.connect(self.show_saves)
         self.quit_button.clicked.connect(self.quit_game)
         # Щелчок мышью тоже переносит выбор: подсветка остаётся на кнопке,
         # которую нажали, а не на той, что выбирали стрелками раньше
@@ -200,8 +202,10 @@ class MenuWindow(QWidget):
         layout.addStretch(3)
         self.play_button = self._button("Играть")
         self.help_button = self._button("Управление")
+        self.saves_button = self._button("Сохранения")
         self.quit_button = self._button("Выход")
-        for button in (self.play_button, self.help_button, self.quit_button):
+        for button in (self.play_button, self.help_button,
+                       self.saves_button, self.quit_button):
             layout.addWidget(button, alignment=Qt.AlignCenter)
             layout.addSpacing(6)
 
@@ -274,24 +278,125 @@ class MenuWindow(QWidget):
         layout.addWidget(self.back_button, alignment=Qt.AlignRight)
         return page
 
+    def _saves_page(self):
+        """
+        Страница «Сохранения»: сохранить и загрузить партию из меню.
+
+        Партия на паузе (Esc в игре) сохраняется кнопкой «Сохранить»,
+        а «Загрузить» возвращает сохранённый мир и сразу продолжает игру.
+        Статус последней операции виден под кнопками.
+        """
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(40, 30, 40, 30)
+
+        layout.addStretch(2)
+        layout.addWidget(self._label("Сохранения", 28, COLOR_TITLE))
+        layout.addSpacing(10)
+
+        self.save_button = self._button("Сохранить партию (P)")
+        self.load_button = self._button("Загрузить партию (F9)")
+        self.saves_back_button = self._button("Назад")
+        self.save_button.clicked.connect(self.save_from_menu)
+        self.load_button.clicked.connect(self.load_from_menu)
+        self.saves_back_button.clicked.connect(self.show_main)
+        for button in (self.save_button, self.load_button,
+                       self.saves_back_button):
+            layout.addWidget(button, alignment=Qt.AlignCenter)
+            layout.addSpacing(8)
+
+        layout.addSpacing(10)
+        self.saves_status = self._label("", 13, COLOR_HINT)
+        layout.addWidget(self.saves_status)
+
+        layout.addStretch(2)
+        layout.addWidget(self._label(
+            "Esc — назад в главное меню", 12, COLOR_MESSAGE))
+        layout.addStretch(1)
+        return page
+
+    def show_saves(self):
+        """Переключает меню на страницу «Сохранения»."""
+        self.saves_status.setText(self._saves_status_text())
+        self.pages.setCurrentIndex(2)
+
+    def _saves_status_text(self):
+        """Что сказать на странице сохранений про текущую партию."""
+        if self.game is None:
+            return "Партии нет: сначала нажмите «Играть»."
+        if self.game.game_over:
+            return "Партия окончена — сохранять нечего."
+        return "Партия на паузе: её можно сохранить или продолжить."
+
+    def save_from_menu(self):
+        """Сохраняет партию из меню (кнопка «Сохранить»)."""
+        if self.game is None or self.game.game_over:
+            self.saves_status.setText(self._saves_status_text())
+            return
+        if self.game.save_game():
+            self.saves_status.setText("Сохранено: продолжайте игру "
+                                      "кнопкой «Играть».")
+        else:
+            self.saves_status.setText(self.game.message)
+
+    def load_from_menu(self):
+        """Загружает партию из меню и сразу продолжает игру."""
+        if self.game is None:
+            # Мир нужен для загрузки: создаём и сразу наполняем сохранением
+            self.game = GameWorld()
+            self.game.setAttribute(Qt.WA_DeleteOnClose, True)
+            self.game.destroyed.connect(self.on_game_closed)
+            self.game.on_exit = self.on_game_exited
+
+        if self.game.load_game():
+            self.game.resume_game()
+            self.game.show()
+            self.hide()
+        else:
+            self.saves_status.setText(self.game.message)
+
     # -----------------------------------------------------------------
     # Действия кнопок
     # -----------------------------------------------------------------
     def start_game(self):
-        """Прячет меню и открывает игровой мир; после игры меню вернётся."""
-        if self.game is not None:
-            # Старое окно удаляется отложенно: отключаем его сигнал,
-            # чтобы поздний destroyed не обнулил уже новую игру
-            try:
-                self.game.destroyed.disconnect(self.on_game_closed)
-            except TypeError:
-                pass     # соединения уже нет
+        """Прячет меню и открывает игру: новую или партию на паузе."""
+        if self.game is not None and not self.game.game_over:
+            # Партия ждёт на паузе: продолжаем с того же места
+            self.game.resume_game()
+            self.game.show()
+            self.hide()
+            return
+
+        self._drop_game()
         self.game = GameWorld()
         # Закрытое окно удаляется: по destroyed меню выходит на первый план
         self.game.setAttribute(Qt.WA_DeleteOnClose, True)
         self.game.destroyed.connect(self.on_game_closed)
+        self.game.on_exit = self.on_game_exited
         self.game.show()
         self.hide()
+
+    def _drop_game(self):
+        """Убирает старую партию: отключает её сигналы и закрывает."""
+        if self.game is None:
+            return
+        try:
+            self.game.destroyed.disconnect(self.on_game_closed)
+        except TypeError:
+            pass     # соединения уже нет
+        try:
+            self.game.on_exit = None
+        except RuntimeError:
+            pass     # обёртка уже удалена
+        self.game.close()
+        self.game = None
+
+    def on_game_exited(self):
+        """
+        Игрок вышел из игры в меню (Esc): партия на паузе и ждёт —
+        «Играть» продолжит её с того же места.
+        """
+        self.show()
 
     def on_game_closed(self):
         """Игровое окно закрыто (Q или Esc): возвращает меню на первый план."""
@@ -317,8 +422,8 @@ class MenuWindow(QWidget):
         """Клавиши меню: ↑ ↓ выбирают кнопку, Enter нажимает, Esc выходит."""
         key = event.key()
 
-        # На странице управления выходящая клавиша возвращает назад
-        if self.pages.currentIndex() == 1:
+        # На страницах управления и сохранений выходящая клавиша — назад
+        if self.pages.currentIndex() in (1, 2):
             if key in (Qt.Key_Escape, Qt.Key_Q, Qt.Key_Backspace):
                 self.show_main()
             return
