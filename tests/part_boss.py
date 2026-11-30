@@ -49,6 +49,30 @@ def run(session):
                   - game.GUARD_BOSS_DAMAGE,
                   world.health)
 
+    # 2б) Страж движется: за тики он сокращает дистанцию до человечка.
+    world.player_row, world.player_col = 11, 8
+    start_dist = game.manhattan((boss["row"], boss["col"]),
+                                (world.player_row, world.player_col))
+    world.on_pirate_timer()
+    world.on_pirate_timer()
+    moved_dist = game.manhattan((boss["row"], boss["col"]),
+                                (world.player_row, world.player_col))
+    session.check("Страж гонится за человечком",
+                  moved_dist < start_dist, (start_dist, moved_dist))
+    session.check("Страж идёт по клеткам грота",
+                  world.world[boss["row"]][boss["col"]] in game.WALKABLE)
+
+    # 2в) Догнав, Страж бьёт на 15 своим ходом.
+    world.player_row, world.player_col = boss["row"], boss["col"] - 1
+    world.health = game.PLAYER_MAX_HEALTH
+    world.on_pirate_timer()
+    session.check("догнав, Страж бьёт на 15",
+                  world.health == game.PLAYER_MAX_HEALTH
+                  - game.GUARD_BOSS_DAMAGE,
+                  world.health)
+    session.check("о погоне сказали в сообщении",
+                  "Страж" in world.message, world.message)
+
     # 3) Бой затяжной: босс держит 1000, падает от большого урона
     # и роняет ракетницу.
     world.facing = (0, 1)
