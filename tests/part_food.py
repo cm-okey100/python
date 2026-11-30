@@ -266,6 +266,28 @@ def run(session):
     session.check("о голоде сказали прямо",
                   "голодает" in session.world.message, session.world.message)
 
+    # R — снадобье из сумки: сначала аптечка, потом отвар, потом бинт.
+    session.world.reset_game()
+    session.world.health = 40
+    session.world.inventory[game.BANDAGE] = 1
+    session.world.inventory[game.FIRST_AID] = 1
+    session.press(Qt.Key_R)
+    session.check("R применил снадобье посильнее",
+                  session.world.inventory.get(game.FIRST_AID, 0) == 0
+                  and session.world.health
+                  == 40 + game.CRAFT_HEAL[game.FIRST_AID],
+                  (session.world.inventory, session.world.health))
+    session.press(Qt.Key_R)
+    session.check("R применил бинт следом",
+                  session.world.inventory.get(game.BANDAGE, 0) == 0
+                  and session.world.health
+                  == 40 + game.CRAFT_HEAL[game.FIRST_AID]
+                  + game.CRAFT_HEAL[game.BANDAGE],
+                  session.world.health)
+    session.press(Qt.Key_R)
+    session.check("без снадобий R напоминает про мастерскую",
+                  "мастерск" in session.world.message, session.world.message)
+
     # Отрисовка: сначала котелок кипит на костре, потом блюдо лежит в сумке
     session.paint_errors.clear()
     session.world.reset_game()

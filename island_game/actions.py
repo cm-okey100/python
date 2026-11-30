@@ -1110,6 +1110,25 @@ class ActionMixin:
         self.update()
         return True
 
+    def use_best_medicine(self):
+        """
+        Применяет по клавише R самое сильное снадобье из сумки:
+        аптечку, отвар или бинт (в этом порядке).
+
+        Как и с едой: человечек берёт лучшее, что есть. Если снадобий
+        нет — напоминает, где их мастерят.
+        """
+        if self.game_over:
+            return False
+
+        for item in (FIRST_AID, MEDICINE, BANDAGE):
+            if self.inventory.get(item, 0) > 0:
+                return self.use_medicine(item)
+
+        self.set_message("Снадобий нет: бинт, отвар и аптечку мастерят "
+                         "в мастерской (K).")
+        return False
+
     def use_medicine(self, item):
         """
         Применяет снадобье из мастерской: бинт, отвар или аптечку.

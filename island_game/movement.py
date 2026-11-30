@@ -248,6 +248,13 @@ class MovementMixin:
                 self.toggle_map()
             return
 
+        # R — применить снадобье из сумки: аптечку, отвар или бинт
+        # (самое сильное из имеющихся). Автоповтор пропускаем.
+        if key == Qt.Key_R:
+            if not event.isAutoRepeat():
+                self.use_best_medicine()
+            return
+
         # T — торговля: лицом к жителю деревни поменять товары.
         # Автоповтор пропускаем: одно нажатие — один обмен.
         if key == Qt.Key_T:
