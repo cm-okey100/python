@@ -27,6 +27,7 @@ from PyQt5.QtWidgets import (QApplication, QGridLayout, QLabel,
                              QPushButton, QSizePolicy, QStackedLayout,
                              QVBoxLayout, QWidget)
 
+from . import saves as saves_module
 from .config import *                # noqa: F401,F403
 from .window import GameWorld
 
@@ -317,7 +318,15 @@ class MenuWindow(QWidget):
 
     def show_saves(self):
         """Переключает меню на страницу «Сохранения»."""
-        self.saves_status.setText(self._saves_status_text())
+        # Загрузка доступна только после первого сохранения: без файла
+        # кнопка «Загрузить» неактивна
+        has_save = os.path.exists(saves_module.SAVE_PATH)
+        self.load_button.setEnabled(has_save)
+        if not has_save:
+            self.saves_status.setText("Сохранений пока нет: сначала "
+                                      "сохраните партию (P).")
+        else:
+            self.saves_status.setText(self._saves_status_text())
         self.pages.setCurrentIndex(2)
 
     def _saves_status_text(self):
@@ -334,8 +343,9 @@ class MenuWindow(QWidget):
             self.saves_status.setText(self._saves_status_text())
             return
         if self.game.save_game():
-            self.saves_status.setText("Сохранено: продолжайте игру "
-                                      "кнопкой «Играть».")
+            self.load_button.setEnabled(True)   # первое сохранение сделано
+            self.saves_status.setText("Сохранено: теперь партию можно "
+                                      "загрузить (F9).")
         else:
             self.saves_status.setText(self.game.message)
 

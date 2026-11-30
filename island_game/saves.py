@@ -140,7 +140,7 @@ class SaveMixin:
 
         if not os.path.exists(SAVE_PATH):
             self.set_message("Сохранения нет: сыграйте партию "
-                             "и нажмите F5.")
+                             "и нажмите P.")
             return False
 
         with open(SAVE_PATH, encoding="utf-8") as fh:

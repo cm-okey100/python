@@ -102,10 +102,15 @@ def run(session):
     menu.show_saves()
     session.check("«Сохранения» — третья страница меню",
                   menu.pages.currentIndex() == 2)
-    session.check("страница видит партию на паузе",
-                  "паузе" in menu.saves_status.text(), menu.saves_status.text())
+    session.check("без сохранения загрузка недоступна",
+                  not menu.load_button.isEnabled())
+    session.check("статус говорит про первое сохранение",
+                  "Сохранений пока нет" in menu.saves_status.text(),
+                  menu.saves_status.text())
     menu.save_from_menu()
     session.check("кнопка сохранила партию", os.path.exists(saves.SAVE_PATH))
+    session.check("после первого сохранения загрузка доступна",
+                  menu.load_button.isEnabled())
 
     menu.load_from_menu()
     session.check("загрузка из меню сразу продолжает игру",

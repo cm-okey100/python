@@ -1222,6 +1222,7 @@ class ActionMixin:
 
         if self.in_cave:
             self.spurt_step()
+            self.guard_step()
         else:
             self.island_pirate_step()
 
@@ -1274,6 +1275,60 @@ class ActionMixin:
 
         # Жители деревни тоже делают свой шод — мирно, возле хижин
         self.villagers_step()
+
+    def guard_step(self):
+        """
+        Ход Стража в его гроте: босс гонится за человечком по кратчайшему
+        пути и бьёт, когда догоняет.
+
+        Страж — живой босс (в отличие от статичного Корешка): он сам
+        движется по пещере и хлещёт на полную силу, когда оказывается
+        рядом. Корешок при этом по-прежнему стоит на месте.
+        """
+        if self.game_over:
+            return
+
+        player = (self.player_row, self.player_col)
+        hits = 0
+        damage = 0
+
+        for boss in self.pirates:
+            if not boss.get("is_boss") or boss.get("kind") != "guard":
+                continue
+            if boss.get("health", 1) <= 0:
+                continue
+
+            position = (boss["row"], boss["col"])
+
+            # Страж вплотную к человечку — бьёт, а не идёт
+            if manhattan(position, player) == 1:
+                hits += 1
+                damage += boss.get("damage", GUARD_BOSS_DAMAGE)
+                continue
+
+            # На клетку человечка и других врагов заходить нельзя
+            blocked = {player}
+            blocked.update((other["row"], other["col"])
+                           for other in self.pirates if other is not boss)
+
+            step = next_step_towards(self.world, position, player, blocked)
+            if step is not None:
+                boss["row"], boss["col"] = step
+
+        if hits == 1:
+            self.hurt_player(damage,
+                             f"Страж бьёт вас! −{damage} здоровья.")
+        elif hits:
+            self.hurt_player(damage,
+                             f"Стражи бьют вас! −{damage} здоровья.")
+        else:
+            self.update()
+
+        if self.game_over:
+            # надпись «пираты одолели» тут не про пиратов — поправим её
+            self.message = ("Страж одолел человечка! Нажмите Esc, "
+                            "чтобы выйти в меню.")
+            self.update()
 
     def spurt_step(self):
         """
