@@ -204,6 +204,7 @@ class CaveMixin:
             # надпись «пираты одолели» тут не про них — поправим её
             self.message = (f"{name} одолел человечка, хлеща его по лицу! "
                             "Нажмите Esc, чтобы выйти в меню.")
+            self.defeat_title = f"{name} одолел человечка!"
             self.update()
 
     def spurt_retaliation(self):
@@ -238,6 +239,7 @@ class CaveMixin:
         if self.game_over:
             self.message = (f"{SPURT_NAME} одолел человечка, кусая его клешнёй! "
                             f"Нажмите Esc, чтобы выйти в меню.")
+            self.defeat_title = f"{SPURT_NAME} одолел человечка!"
             self.update()
 
     def stop_walking(self):

@@ -45,7 +45,7 @@ async function boot() {
   for (const name of PY_FILES) {
     // Абсолютный путь и версия против кэша: пакет лежит рядом с
     // index.html (и в архиве для Яндекс Игр, и в корне сервера)
-    const text = await (await fetch("/island_game/" + name + "?v=12")).text();
+    const text = await (await fetch("/island_game/" + name + "?v=13")).text();
     pyodide.FS.writeFile("/lib/island_game/" + name, text);
   }
   await pyodide.runPythonAsync(`
@@ -991,7 +991,8 @@ function drawGameOver(s) {
   ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
   ctx.fillStyle = "#ffe278"; ctx.textAlign = "center";
   ctx.font = "bold 24px sans-serif";
-  const title = s.won ? (s.win_title || "Человечек спасся!") : "Пираты одолели человечка!";
+  const title = s.won ? (s.win_title || "Человечек спасся!")
+                      : (s.defeat_title || "Пираты одолели человечка!");
   ctx.fillText(title, LOGICAL_W / 2, 220);
   ctx.font = "15px sans-serif";
   ctx.fillText(`Повержено пиратов: ${s.defeated}   Шагов: ${s.steps}`,

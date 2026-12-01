@@ -982,7 +982,7 @@ class PaintingMixin:
         if self.won:
             title = WIN_TITLES.get(self.win_reason, "Человечек спасся с острова!")
         else:
-            title = "Пираты одолели человечка!"
+            title = getattr(self, "defeat_title", "Пираты одолели человечка!")
 
         painter.setPen(QPen(COLOR_MESSAGE))
         painter.setFont(QFont("DejaVu Sans", 18, QFont.Bold))

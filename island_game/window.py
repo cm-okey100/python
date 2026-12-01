@@ -184,6 +184,7 @@ class GameWorld(
         self.game_over = False
         self.won = False
         self.win_reason = ""        # как человечек спасся: сигнальный костёр
+        self.defeat_title = "Пираты одолели человечка!"  # кто одолел в финале
         self.raft_spot = None       # клетка моря, на которой стоит плот
         self.on_raft = False        # человечек плывёт на плоту по морю
 

@@ -162,6 +162,7 @@ class BrowserGame(
         self.game_over = False
         self.won = False
         self.win_reason = ""
+        self.defeat_title = "Пираты одолели человечка!"
         self.raft_spot = None
         self.on_raft = False
 
@@ -506,6 +507,8 @@ class BrowserGame(
             "game_over": self.game_over,
             "won": self.won,
             "win_title": WIN_TITLES.get(self.win_reason, "") if self.won else "",
+            "defeat_title": ("" if self.won else getattr(
+                self, "defeat_title", "Пираты одолели человечка!")),
             "steps": self.steps,
             "defeated": self.defeated,
             "inventory_list": self._inventory_lines(),

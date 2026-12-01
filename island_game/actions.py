@@ -1198,6 +1198,7 @@ class ActionMixin:
                 # надпись про пиратов тут ни при чём — поправим её
                 self.message = ("Человечек ослаб от голода. Нажмите Esc, "
                                 "чтобы выйти в меню.")
+                self.defeat_title = "Голод одолел человечка!"
                 self.update()
         elif self.hunger < HUNGER_WARN and not was_hungry:
             self.set_message("Человечек проголодался — пора поесть: "
@@ -1347,6 +1348,7 @@ class ActionMixin:
             # надпись «пираты одолели» тут не про пиратов — поправим её
             self.message = ("Страж одолел человечка! Нажмите Esc, "
                             "чтобы выйти в меню.")
+            self.defeat_title = "Страж одолел человечка!"
             self.update()
 
     def spurt_step(self):
@@ -1402,6 +1404,7 @@ class ActionMixin:
             # надпись «пираты одолели» тут не про пиратов — поправим её
             self.message = (f"{SPURT_NAME} одолел человечка, кусая его клешнёй! "
                             f"Нажмите Esc, чтобы выйти в меню.")
+            self.defeat_title = f"{SPURT_NAME} одолел человечка!"
             self.update()
 
     def spurt_member_damage(self, member):
@@ -1424,6 +1427,10 @@ class ActionMixin:
         self.game_over = True
         self.won = won
         self.win_reason = reason if won else ""
+        # Заголовок экрана финала: победу уточняет win_reason, а при
+        # поражении «пираты» — умолчание; убийца (Страж, Спут, голод)
+        # поправляет его там же, где правит self.message
+        self.defeat_title = "Пираты одолели человечка!"
         self.pirate_timer.stop()
         self.hunger_timer.stop()
         self.timer.stop()

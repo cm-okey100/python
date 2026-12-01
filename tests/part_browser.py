@@ -141,3 +141,14 @@ def run(session):
         world.tick(100)
     session.check("движение по гроту не роняет снимок",
                   world.snapshot()["in_cave"] is True)
+
+    # 12) Проигрыш от Стража называет Стража, а не пиратов.
+    boss = world.cave.get("boss")
+    world.player_row, world.player_col = boss["row"] + 1, boss["col"]
+    world.health = 1
+    world.cave_boss_strike()     # Страж хлещет вплотную подошедшего
+    snap = world.snapshot()
+    session.check("Страж одолел — и заголовок про Стража",
+                  world.game_over is True
+                  and snap["defeat_title"] == "Страж одолел человечка!",
+                  snap.get("defeat_title"))
