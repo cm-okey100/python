@@ -526,6 +526,7 @@ class BrowserGame(
         for index, item in enumerate(items):
             lines.append({
                 "num": index + 1,
+                "item": item,
                 "text": item_count_text(item, self.inventory.get(item, 0)),
                 "hint": self.item_hint(item),
                 "selected": (index == self.inv_cursor % max(1, len(items))),
@@ -538,6 +539,7 @@ class BrowserGame(
         for index, recipe in enumerate(CRAFT_RECIPES):
             lines.append({
                 "num": index + 1,
+                "item": recipe["item"],
                 "text": self.recipe_text(recipe),
                 "group": craft_group(recipe["item"]),
                 "available": self.can_craft(recipe),

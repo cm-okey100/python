@@ -18,7 +18,7 @@
 <div id="help" style="display:none"><button id="btn-help-close"></button></div>
 <canvas id="game" width="840" height="600" style="display:none"></canvas>
 <canvas id="icons" width="840" height="600"></canvas>
-<script src="game.js?v=13"></script>
+<script src="game.js?v=14"></script>
 <script>
 // game.js ожидает Pyodide — здесь его нет, boot() упадёт в catch, не страшно.
 const names = [
@@ -28,11 +28,15 @@ const names = [
   "сигнальная ракетница", "доски", "верёвка", "уголь", "факел",
   "сигнальный факел", "карта", "печь", "бинт", "лечебный отвар",
   "аптечка", "кольчуга", "шлем", "удочка", "весло", "сеть",
+  "дубина", "палица", "шипастая палица", "булава", "кистень",
+  "каменный молот", "двуручный молот", "каменный нож", "кинжал",
+  "секач", "тесак", "чекан", "клевец", "секира", "алебарда",
+  "бердыш", "глефа", "рогатина", "гарпун", "острога",
 ];
 const c = document.getElementById("icons").getContext("2d");
 document.getElementById("icons").width = 480;
-document.getElementById("icons").height = 540;
-c.fillStyle = "#2a2e3a"; c.fillRect(0, 0, 480, 540);
+document.getElementById("icons").height = 920;
+c.fillStyle = "#2a2e3a"; c.fillRect(0, 0, 480, 920);
 const cols = 6, cw = 80, ch = 90;
 names.forEach((name, i) => {
   const x = (i % cols) * cw, y = Math.floor(i / cols) * ch;
@@ -46,6 +50,20 @@ names.forEach((name, i) => {
   c.fillText(name, x + cw / 2, y + ch - 8);
 });
 document.title = "icons-ready";
+
+// Проверка прокрутки panel(): 46 строк, выбрана 30-я — окно должно
+// сдвинуться к ней и показать счётчики «▲/▼ ещё N».
+const demo = [];
+for (let i = 1; i <= 46; i++)
+  demo.push({ text: i + ". [оружие] тест × 1 ← палка × 1",
+              color: i === 30 ? "#ffe278" : "#96dc96", bold: i === 30,
+              icon: "палка" });
+panel("Мастерская — проверка прокрутки", demo);
+const shot = document.createElement("canvas");
+shot.width = 840; shot.height = 600;
+shot.getContext("2d").drawImage(document.getElementById("game"), 0, 0);
+shot.style.width = "480px";
+document.body.appendChild(shot);
 </script>
 </body>
 </html>

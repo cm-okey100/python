@@ -45,7 +45,7 @@ async function boot() {
   for (const name of PY_FILES) {
     // Абсолютный путь и версия против кэша: пакет лежит рядом с
     // index.html (и в архиве для Яндекс Игр, и в корне сервера)
-    const text = await (await fetch("/island_game/" + name + "?v=8")).text();
+    const text = await (await fetch("/island_game/" + name + "?v=9")).text();
     pyodide.FS.writeFile("/lib/island_game/" + name, text);
   }
   await pyodide.runPythonAsync(`
@@ -519,6 +519,100 @@ function drawItemIcon(name, cx, cy, s) {
       L(cx + i * s * 0.18, cy - s * 0.28, cx + i * s * 0.18, cy + s * 0.28);
       L(cx - s * 0.28, cy + i * s * 0.18, cx + s * 0.28, cy + i * s * 0.18);
     }
+  } else if (name === "дубина" || name === "палица" || name === "шипастая палица") {
+    // Деревянная дубина: утолщение наверху, у шипастой — гвозди
+    ctx.strokeStyle = wood; ctx.lineWidth = s * 0.1;
+    L(cx - s * 0.3, cy + s * 0.34, cx + s * 0.14, cy - s * 0.1);
+    ctx.fillStyle = "#7a4e28"; circle(cx + s * 0.2, cy - s * 0.16, s * 0.16);
+    if (name === "шипастая палица") {
+      ctx.strokeStyle = steel; ctx.lineWidth = s * 0.05;
+      L(cx + s * 0.2, cy - s * 0.32, cx + s * 0.2, cy - s * 0.4);
+      L(cx + s * 0.04, cy - s * 0.16, cx - s * 0.04, cy - s * 0.16);
+      L(cx + s * 0.36, cy - s * 0.16, cx + s * 0.44, cy - s * 0.16);
+    }
+  } else if (name === "булава" || name === "кистень") {
+    // Булава: рукоять и железный шар; кистень — шар на цепочке
+    ctx.strokeStyle = wood; ctx.lineWidth = s * 0.09;
+    L(cx - s * 0.32, cy + s * 0.32, cx + s * 0.06, cy - s * 0.06);
+    ctx.fillStyle = "#8a8f9a";
+    if (name === "кистень") {
+      ctx.strokeStyle = steel; ctx.lineWidth = s * 0.04;
+      L(cx + s * 0.06, cy - s * 0.06, cx + s * 0.22, cy - s * 0.22);
+      circle(cx + s * 0.28, cy - s * 0.28, s * 0.12);
+    } else {
+      circle(cx + s * 0.14, cy - s * 0.14, s * 0.16);
+    }
+  } else if (name === "каменный молот" || name === "двуручный молот") {
+    // Молот: рукоять и прямоугольный боёк (у двуручного длиннее и больше)
+    const long = name === "двуручный молот";
+    ctx.strokeStyle = wood; ctx.lineWidth = s * 0.09;
+    L(cx - s * (long ? 0.38 : 0.3), cy + s * (long ? 0.38 : 0.3),
+      cx + s * 0.14, cy - s * 0.14);
+    ctx.fillStyle = long ? steel : "#989aa0";
+    ctx.save(); ctx.translate(cx + s * 0.18, cy - s * 0.18);
+    ctx.rotate(-Math.PI / 4);
+    ctx.fillRect(-s * 0.16, -s * (long ? 0.16 : 0.12),
+                 s * 0.32, s * (long ? 0.32 : 0.24));
+    ctx.restore();
+  } else if (name === "каменный нож" || name === "кинжал") {
+    // Нож: короткое лезвие и рукоять (кинжал — со стальным лезвием)
+    ctx.strokeStyle = wood; ctx.lineWidth = s * 0.1;
+    L(cx - s * 0.3, cy + s * 0.3, cx - s * 0.1, cy + s * 0.1);
+    ctx.strokeStyle = name === "кинжал" ? steel : "#989aa0";
+    ctx.lineWidth = s * 0.11;
+    L(cx - s * 0.1, cy + s * 0.1, cx + s * 0.3, cy - s * 0.3);
+  } else if (name === "секач" || name === "тесак") {
+    // Тесак: рукоять и широкое прямое лезвие
+    ctx.strokeStyle = wood; ctx.lineWidth = s * 0.1;
+    L(cx - s * 0.32, cy + s * 0.32, cx - s * 0.08, cy + s * 0.08);
+    ctx.fillStyle = steel;
+    poly([[cx - s * 0.08, cy + s * 0.08], [cx + s * 0.28, cy - s * 0.28],
+          [cx + s * 0.4, cy - s * 0.08], [cx + s * 0.04, cy + s * 0.2]]);
+  } else if (name === "чекан" || name === "клевец") {
+    // Чекан: рукоять и остриё-клюв наверху
+    ctx.strokeStyle = wood; ctx.lineWidth = s * 0.09;
+    L(cx - s * 0.3, cy + s * 0.32, cx + s * 0.1, cy - s * 0.12);
+    ctx.strokeStyle = steel; ctx.lineWidth = s * 0.08;
+    L(cx + s * 0.1, cy - s * 0.12, cx + s * 0.36, cy - s * 0.04);
+    L(cx + s * 0.1, cy - s * 0.12, cx + s * 0.06, cy - s * 0.36);
+  } else if (name === "секира") {
+    // Секира: топор с лезвием с двух сторон
+    ctx.strokeStyle = wood; ctx.lineWidth = s * 0.1;
+    L(cx - s * 0.3, cy + s * 0.32, cx + s * 0.18, cy - s * 0.18);
+    ctx.fillStyle = steel;
+    poly([[cx + s * 0.18, cy - s * 0.18], [cx + s * 0.42, cy - s * 0.06],
+          [cx + s * 0.08, cy - s * 0.06]]);
+    poly([[cx + s * 0.18, cy - s * 0.18], [cx + s * 0.06, cy - s * 0.42],
+          [cx + s * 0.06, cy - s * 0.06]]);
+  } else if (name === "алебарда" || name === "бердыш" || name === "глефа" ||
+             name === "рогатина" || name === "гарпун" || name === "острога") {
+    // Древковое: длинное древко, навершие у каждого своё
+    ctx.strokeStyle = wood; ctx.lineWidth = s * 0.08;
+    L(cx - s * 0.36, cy + s * 0.36, cx + s * 0.2, cy - s * 0.2);
+    const tx = cx + s * 0.2, ty = cy - s * 0.2;
+    ctx.strokeStyle = steel; ctx.fillStyle = steel;
+    if (name === "рогатина" || name === "острога") {
+      // Вилы: два или три зубца
+      ctx.lineWidth = s * 0.06;
+      L(tx, ty, tx + s * 0.2, ty - s * 0.2);
+      L(tx, ty, tx + s * 0.06, ty - s * 0.26);
+      if (name === "острога") L(tx, ty, tx + s * 0.26, ty - s * 0.06);
+    } else if (name === "гарпун") {
+      // Копьё с зазубриной
+      ctx.lineWidth = s * 0.07;
+      L(tx, ty, tx + s * 0.22, ty - s * 0.22);
+      L(tx + s * 0.1, ty - s * 0.1, tx + s * 0.04, ty - s * 0.18);
+    } else if (name === "глефа") {
+      // Длинный меч на древке
+      ctx.lineWidth = s * 0.09;
+      L(tx, ty, tx + s * 0.28, ty - s * 0.28);
+    } else {
+      // Алебарда и бердыш: лезвие-полумесяц у острия
+      poly([[tx, ty], [tx + s * 0.26, ty - s * 0.1],
+            [tx + s * 0.14, ty + s * 0.14]]);
+      ctx.lineWidth = s * 0.06;
+      L(tx, ty, tx + s * 0.2, ty - s * 0.2);
+    }
   } else {
     // Блюда и всё остальное: тарелка с содержимым
     ctx.fillStyle = "#e8ecf4"; circle(cx, cy, s * 0.3);
@@ -680,7 +774,8 @@ function drawMessage(s) {
 }
 
 function panel(title, lines, footer) {
-  const w = 640, h = Math.min(520, 90 + lines.length * 24);
+  const lineH = 26;
+  const w = 640, h = Math.min(520, 96 + lines.length * lineH);
   const x = (LOGICAL_W - w) / 2, y = (LOGICAL_H - h) / 2;
   ctx.fillStyle = "rgba(18,22,30,0.95)";
   ctx.strokeStyle = "#5c667a"; ctx.lineWidth = 2;
@@ -689,13 +784,37 @@ function panel(title, lines, footer) {
   ctx.fillStyle = "#78c8ff"; ctx.font = "bold 16px sans-serif";
   ctx.textAlign = "left";
   ctx.fillText(title, x + 20, y + 28);
-  let ty = y + 56;
-  for (const line of lines) {
+
+  // Список может быть длиннее окна (в мастерской 45+ рецептов):
+  // показываем окно вокруг выбранной строки, иначе выбор «уезжает»
+  // за край и кажется, что список не листается.
+  const maxVisible = Math.floor((h - 96) / lineH);
+  const selected = Math.max(0, lines.findIndex((l) => l.bold));
+  let start = 0;
+  if (lines.length > maxVisible) {
+    start = Math.min(selected - (maxVisible >> 1), lines.length - maxVisible);
+    start = Math.max(0, start);
+  }
+  const visible = lines.slice(start, start + maxVisible);
+
+  let ty = y + 60;
+  for (const line of visible) {
+    let tx = x + 20;
+    if (line.icon) {
+      drawItemIcon(line.icon, tx + 10, ty - 4, 20);
+      tx += 28;
+    }
     ctx.fillStyle = line.color || "#e1e6f0";
     ctx.font = (line.bold ? "bold " : "") + "12px sans-serif";
-    ctx.fillText(line.text, x + 20, ty);
-    ty += 24;
+    ctx.fillText(line.text, tx, ty);
+    ty += lineH;
   }
+  ctx.fillStyle = "#96a0b2"; ctx.font = "11px sans-serif";
+  ctx.textAlign = "right";
+  if (start > 0) ctx.fillText("▲ ещё " + start, x + w - 20, y + 28);
+  const below = lines.length - start - visible.length;
+  if (below > 0) ctx.fillText("▼ ещё " + below, x + w - 20, y + h - 12);
+  ctx.textAlign = "left";
   if (footer) {
     ctx.fillStyle = "#96a0b2"; ctx.font = "11px sans-serif";
     ctx.fillText(footer, x + 20, y + h - 14);
@@ -707,6 +826,7 @@ function drawInventory(s) {
     text: `${l.num}. ${l.text} — ${l.hint}`,
     color: l.selected ? "#ffe278" : "#e1e6f0",
     bold: l.selected,
+    icon: l.item,
   }));
   panel("Сумка (E — использовать, ← → — выбрать, Esc — закрыть)",
         lines.length ? lines : [{ text: "пусто", color: "#96a0b2" }]);
@@ -717,6 +837,7 @@ function drawCraft(s) {
     text: `${l.num}. [${l.group}] ${l.text}`,
     color: l.selected ? "#ffe278" : (l.available ? "#96dc96" : "#967878"),
     bold: l.selected,
+    icon: l.item,
   }));
   panel("Мастерская (E — смастерить, ↑ ↓ — выбрать, Esc — закрыть)", lines);
 }
