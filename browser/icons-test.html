@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<!-- Отладочная страница: сетка всех иконок предметов из game.js.
+     Не входит в архив для Яндекс Игр. -->
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Иконки предметов</title>
+<style>body{background:#1b1e27;color:#dde;font-family:sans-serif}</style>
+</head>
+<body>
+<div id="loading" style="display:none"></div>
+<div id="status"></div>
+<div id="menu" style="display:none">
+  <span id="menu-sub"></span>
+  <button id="btn-play"></button><button id="btn-save"></button>
+  <button id="btn-load"></button><button id="btn-help"></button>
+</div>
+<div id="help" style="display:none"><button id="btn-help-close"></button></div>
+<canvas id="game" width="840" height="600" style="display:none"></canvas>
+<canvas id="icons" width="840" height="600"></canvas>
+<script src="game.js?v=13"></script>
+<script>
+// game.js ожидает Pyodide — здесь его нет, boot() упадёт в catch, не страшно.
+const names = [
+  "банан", "рыба", "бревно", "камень", "патрон", "руда", "слиток",
+  "палка", "копьё", "топор", "железный топор", "кирка", "железная кирка",
+  "сабля", "железный меч", "лук", "стрела", "ракетница", "автомат",
+  "сигнальная ракетница", "доски", "верёвка", "уголь", "факел",
+  "сигнальный факел", "карта", "печь", "бинт", "лечебный отвар",
+  "аптечка", "кольчуга", "шлем", "удочка", "весло", "сеть",
+];
+const c = document.getElementById("icons").getContext("2d");
+document.getElementById("icons").width = 480;
+document.getElementById("icons").height = 540;
+c.fillStyle = "#2a2e3a"; c.fillRect(0, 0, 480, 540);
+const cols = 6, cw = 80, ch = 90;
+names.forEach((name, i) => {
+  const x = (i % cols) * cw, y = Math.floor(i / cols) * ch;
+  c.fillStyle = "#3a3f4e"; c.fillRect(x + 2, y + 2, cw - 4, ch - 4);
+  // drawItemIcon рисует в глобальный ctx из game.js (канвас #game),
+  // поэтому рисуем туда, а потом копируем клетку сюда.
+  ctx.clearRect(0, 0, 840, 600);
+  drawItemIcon(name, 40, 36, 44);
+  c.drawImage(document.getElementById("game"), 0, 0, 80, 66, x + 2, y + 2, 76, 62);
+  c.fillStyle = "#dde"; c.font = "9px sans-serif"; c.textAlign = "center";
+  c.fillText(name, x + cw / 2, y + ch - 8);
+});
+document.title = "icons-ready";
+</script>
+</body>
+</html>

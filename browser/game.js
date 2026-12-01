@@ -362,45 +362,167 @@ function drawTile(tile, x, y) {
 }
 
 function drawItem(item, x, y) {
-  const cx = x + 20, cy = y + 20;
-  const name = item.item;
+  drawItemIcon(item.item, x + 20, y + 20, 34);
+}
+
+// Иконки предметов: еда, оружие, материалы, инструменты, снадобья —
+// как в оконной игре, только проще (browser/game.js)
+function drawItemIcon(name, cx, cy, s) {
+  const wood = "#96653a", steel = "#d8dee8";
+  ctx.lineCap = "round";
+  const L = (x1, y1, x2, y2) => {
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+  };
+
   if (name === "банан") {
-    ctx.strokeStyle = "#ffd63c"; ctx.lineWidth = 5; ctx.lineCap = "round";
-    ctx.beginPath(); ctx.arc(cx, cy - 3, 9, 0.3, Math.PI - 0.6); ctx.stroke();
+    ctx.strokeStyle = "#ffd63c"; ctx.lineWidth = s * 0.16;
+    ctx.beginPath(); ctx.arc(cx, cy - 2, s * 0.28, 0.3, Math.PI - 0.6); ctx.stroke();
   } else if (name === "рыба") {
     ctx.fillStyle = "#96cde1";
-    ctx.beginPath(); ctx.ellipse(cx, cy, 10, 5, 0, 0, 7); ctx.fill();
-    poly([[cx-9,cy],[cx-15,cy-5],[cx-15,cy+5]]);
+    ctx.beginPath(); ctx.ellipse(cx, cy, s * 0.3, s * 0.15, 0, 0, 7); ctx.fill();
+    poly([[cx - s * 0.28, cy], [cx - s * 0.44, cy - s * 0.15], [cx - s * 0.44, cy + s * 0.15]]);
   } else if (name === "бревно") {
-    ctx.fillStyle = "#96653a"; ctx.fillRect(cx - 10, cy - 5, 20, 10);
-    ctx.fillStyle = "#c4a06c"; ctx.fillRect(cx + 6, cy - 5, 4, 10);
+    ctx.fillStyle = wood; ctx.fillRect(cx - s * 0.3, cy - s * 0.14, s * 0.6, s * 0.28);
+    ctx.fillStyle = "#c4a06c"; ctx.fillRect(cx + s * 0.18, cy - s * 0.14, s * 0.12, s * 0.28);
   } else if (name === "камень") {
     ctx.fillStyle = "#989aa0";
-    poly([[cx-8,cy+6],[cx-4,cy-6],[cx+5,cy-7],[cx+8,cy+3],[cx,cy+7]]);
+    poly([[cx - s * 0.26, cy + s * 0.2], [cx - s * 0.14, cy - s * 0.2],
+          [cx + s * 0.16, cy - s * 0.24], [cx + s * 0.28, cy + s * 0.1],
+          [cx, cy + s * 0.26]]);
   } else if (name === "патрон") {
-    ctx.fillStyle = "#d6b25a"; ctx.fillRect(cx - 3, cy - 6, 6, 12);
-    ctx.fillStyle = "#d2965f"; ctx.fillRect(cx - 3, cy - 10, 6, 5);
+    ctx.fillStyle = "#d6b25a"; ctx.fillRect(cx - s * 0.09, cy - s * 0.18, s * 0.18, s * 0.36);
+    ctx.fillStyle = "#d2965f"; ctx.fillRect(cx - s * 0.09, cy - s * 0.3, s * 0.18, s * 0.14);
   } else if (name === "руда") {
     ctx.fillStyle = "#54586a";
-    poly([[cx-8,cy+6],[cx-4,cy-6],[cx+5,cy-7],[cx+8,cy+3],[cx,cy+7]]);
+    poly([[cx - s * 0.26, cy + s * 0.2], [cx - s * 0.14, cy - s * 0.2],
+          [cx + s * 0.16, cy - s * 0.24], [cx + s * 0.28, cy + s * 0.1],
+          [cx, cy + s * 0.26]]);
     ctx.fillStyle = "#60c8eb";
-    poly([[cx-2,cy-8],[cx-5,cy],[cx+1,cy]]);
+    poly([[cx - s * 0.06, cy - s * 0.26], [cx - s * 0.16, cy], [cx + s * 0.04, cy]]);
   } else if (name === "слиток") {
-    ctx.fillStyle = "#d8dee8";
-    poly([[cx-9,cy+5],[cx-6,cy-4],[cx+6,cy-4],[cx+9,cy+5]]);
-  } else if (name === "сигнальная ракетница") {
-    ctx.strokeStyle = "#d8dee8"; ctx.lineWidth = 4; ctx.lineCap = "round";
-    ctx.beginPath(); ctx.moveTo(cx - 9, cy + 7); ctx.lineTo(cx + 7, cy - 7);
-    ctx.stroke();
-    ctx.fillStyle = "#f0842d"; circle(cx + 9, cy - 9, 5);
+    ctx.fillStyle = steel;
+    poly([[cx - s * 0.28, cy + s * 0.16], [cx - s * 0.2, cy - s * 0.14],
+          [cx + s * 0.2, cy - s * 0.14], [cx + s * 0.28, cy + s * 0.16]]);
+  } else if (name === "палка") {
+    ctx.strokeStyle = wood; ctx.lineWidth = s * 0.14;
+    L(cx - s * 0.32, cy + s * 0.32, cx + s * 0.32, cy - s * 0.32);
+  } else if (name === "копьё") {
+    ctx.strokeStyle = wood; ctx.lineWidth = s * 0.12;
+    L(cx - s * 0.32, cy + s * 0.32, cx + s * 0.08, cy - s * 0.08);
+    ctx.strokeStyle = steel;
+    L(cx + s * 0.08, cy - s * 0.08, cx + s * 0.34, cy - s * 0.34);
+  } else if (name === "топор" || name === "железный топор") {
+    ctx.strokeStyle = wood; ctx.lineWidth = s * 0.12;
+    L(cx - s * 0.32, cy + s * 0.32, cx + s * 0.26, cy - s * 0.26);
+    ctx.fillStyle = steel;
+    poly([[cx + s * 0.26, cy - s * 0.26], [cx + s * 0.44, cy - s * 0.02],
+          [cx + s * 0.08, cy - s * 0.12]]);
+  } else if (name === "кирка" || name === "железная кирка") {
+    ctx.strokeStyle = wood; ctx.lineWidth = s * 0.12;
+    L(cx - s * 0.32, cy + s * 0.32, cx + s * 0.12, cy - s * 0.12);
+    ctx.strokeStyle = steel; ctx.lineWidth = s * 0.09;
+    L(cx + s * 0.12, cy - s * 0.12, cx + s * 0.4, cy - s * 0.28);
+    L(cx + s * 0.12, cy - s * 0.12, cx + s * 0.02, cy - s * 0.42);
+  } else if (name === "сабля" || name === "железный меч") {
+    ctx.strokeStyle = steel; ctx.lineWidth = s * 0.12;
+    L(cx - s * 0.28, cy + s * 0.28, cx + s * 0.34, cy - s * 0.34);
+    ctx.strokeStyle = wood; ctx.lineWidth = s * 0.1;
+    L(cx - s * 0.28, cy + s * 0.28, cx - s * 0.4, cy + s * 0.4);
+  } else if (name === "лук") {
+    ctx.strokeStyle = wood; ctx.lineWidth = s * 0.1;
+    ctx.beginPath(); ctx.arc(cx - s * 0.1, cy, s * 0.4, -1.1, 1.1); ctx.stroke();
+    ctx.strokeStyle = "#e8e8ee"; ctx.lineWidth = s * 0.04;
+    L(cx - s * 0.1 + s * 0.4 * Math.cos(-1.1), cy + s * 0.4 * Math.sin(-1.1),
+      cx - s * 0.1 + s * 0.4 * Math.cos(1.1), cy + s * 0.4 * Math.sin(1.1));
+  } else if (name === "стрела") {
+    ctx.strokeStyle = wood; ctx.lineWidth = s * 0.08;
+    L(cx - s * 0.28, cy + s * 0.28, cx + s * 0.24, cy - s * 0.24);
+    ctx.fillStyle = steel;
+    poly([[cx + s * 0.24, cy - s * 0.24], [cx + s * 0.1, cy - s * 0.28],
+          [cx + s * 0.18, cy - s * 0.1]]);
+    ctx.strokeStyle = "#c83c3c"; ctx.lineWidth = s * 0.06;
+    L(cx - s * 0.28, cy + s * 0.28, cx - s * 0.16, cy + s * 0.2);
+  } else if (name === "ракетница" || name === "автомат" ||
+             name === "сигнальная ракетница") {
+    ctx.strokeStyle = steel; ctx.lineWidth = s * 0.14;
+    L(cx - s * 0.32, cy + s * 0.24, cx + s * 0.28, cy - s * 0.24);
+    ctx.strokeStyle = wood; ctx.lineWidth = s * 0.12;
+    L(cx - s * 0.32, cy + s * 0.24, cx - s * 0.14, cy + s * 0.04);
+    if (name === "автомат") {
+      ctx.fillStyle = steel; ctx.fillRect(cx - s * 0.04, cy, s * 0.12, s * 0.24);
+    }
+    ctx.fillStyle = "#f0842d"; circle(cx + s * 0.34, cy - s * 0.28, s * 0.1);
+  } else if (name === "доски") {
+    ctx.fillStyle = wood;
+    for (let i = -1; i <= 1; i++)
+      ctx.fillRect(cx - s * 0.34, cy + i * s * 0.18 - s * 0.06, s * 0.68, s * 0.12);
+  } else if (name === "верёвка") {
+    ctx.strokeStyle = "#c4a460"; ctx.lineWidth = s * 0.12;
+    ctx.beginPath(); ctx.arc(cx, cy, s * 0.26, 0, 7); ctx.stroke();
+  } else if (name === "уголь") {
+    ctx.fillStyle = "#2e2e34";
+    poly([[cx - s * 0.28, cy + s * 0.2], [cx - s * 0.14, cy - s * 0.24],
+          [cx + s * 0.24, cy - s * 0.14], [cx + s * 0.28, cy + s * 0.24]]);
+  } else if (name === "факел" || name === "сигнальный факел") {
+    ctx.strokeStyle = wood; ctx.lineWidth = s * 0.1;
+    L(cx, cy + s * 0.38, cx, cy - s * 0.04);
+    ctx.fillStyle = "#f0842d"; circle(cx, cy - s * 0.2, s * (name === "сигнальный факел" ? 0.2 : 0.15));
+    ctx.fillStyle = "#f5c85a"; circle(cx, cy - s * 0.18, s * 0.08);
+  } else if (name === "карта") {
+    ctx.fillStyle = "#eedeaa"; ctx.fillRect(cx - s * 0.34, cy - s * 0.26, s * 0.68, s * 0.52);
+    ctx.strokeStyle = "#8c6e3c"; ctx.lineWidth = 1.5;
+    ctx.strokeRect(cx - s * 0.34, cy - s * 0.26, s * 0.68, s * 0.52);
+    ctx.strokeStyle = "#c83c3c"; ctx.lineWidth = s * 0.07;
+    L(cx + s * 0.1, cy - s * 0.1, cx + s * 0.24, cy + s * 0.04);
+    L(cx + s * 0.24, cy - s * 0.1, cx + s * 0.1, cy + s * 0.04);
+  } else if (name === "печь") {
+    ctx.fillStyle = "#7a523a"; ctx.fillRect(cx - s * 0.3, cy - s * 0.24, s * 0.6, s * 0.52);
+    ctx.fillStyle = "#1e1614";
+    ctx.beginPath(); ctx.arc(cx, cy + s * 0.12, s * 0.13, Math.PI, 0); ctx.fill();
+  } else if (name === "бинт") {
+    ctx.fillStyle = "#eeeeea"; ctx.fillRect(cx - s * 0.3, cy - s * 0.18, s * 0.6, s * 0.36);
+    ctx.strokeStyle = "#be3c3c"; ctx.lineWidth = s * 0.08;
+    L(cx - s * 0.11, cy, cx + s * 0.11, cy);
+    L(cx, cy - s * 0.11, cx, cy + s * 0.11);
+  } else if (name === "лечебный отвар") {
+    ctx.fillStyle = "#78503c"; ctx.fillRect(cx - s * 0.14, cy - s * 0.04, s * 0.28, s * 0.34);
+    ctx.strokeStyle = "#78503c"; ctx.lineWidth = s * 0.08;
+    L(cx, cy - s * 0.28, cx, cy - s * 0.04);
+  } else if (name === "аптечка") {
+    ctx.fillStyle = "#e8d878"; ctx.fillRect(cx - s * 0.3, cy - s * 0.18, s * 0.6, s * 0.42);
+    ctx.strokeStyle = "#be3c3c"; ctx.lineWidth = s * 0.08;
+    L(cx - s * 0.11, cy + s * 0.03, cx + s * 0.11, cy + s * 0.03);
+    L(cx, cy - s * 0.09, cx, cy + s * 0.15);
+  } else if (name === "кольчуга") {
+    ctx.fillStyle = "#98a0ae";
+    poly([[cx - s * 0.28, cy - s * 0.28], [cx + s * 0.28, cy - s * 0.28],
+          [cx + s * 0.36, cy], [cx + s * 0.18, cy + s * 0.32],
+          [cx - s * 0.18, cy + s * 0.32], [cx - s * 0.36, cy]]);
+  } else if (name === "шлем") {
+    ctx.fillStyle = steel;
+    ctx.beginPath(); ctx.arc(cx, cy + s * 0.04, s * 0.28, Math.PI, 0); ctx.fill();
+    ctx.fillRect(cx - s * 0.05, cy + s * 0.04, s * 0.1, s * 0.28);
+  } else if (name === "удочка") {
+    ctx.strokeStyle = wood; ctx.lineWidth = s * 0.08;
+    L(cx - s * 0.28, cy + s * 0.28, cx + s * 0.28, cy - s * 0.28);
+    ctx.strokeStyle = "#dce6f0"; ctx.lineWidth = s * 0.04;
+    L(cx + s * 0.28, cy - s * 0.28, cx + s * 0.14, cy + s * 0.28);
+  } else if (name === "весло") {
+    ctx.strokeStyle = wood; ctx.lineWidth = s * 0.09;
+    L(cx - s * 0.28, cy - s * 0.28, cx + s * 0.18, cy + s * 0.18);
+    ctx.fillStyle = "#aa7c48";
+    poly([[cx + s * 0.08, cy + s * 0.08], [cx + s * 0.34, cy + s * 0.22],
+          [cx + s * 0.34, cy + s * 0.4], [cx + s * 0.1, cy + s * 0.3]]);
+  } else if (name === "сеть") {
+    ctx.strokeStyle = "#c4a460"; ctx.lineWidth = s * 0.05;
+    for (let i = -1; i <= 1; i++) {
+      L(cx + i * s * 0.18, cy - s * 0.28, cx + i * s * 0.18, cy + s * 0.28);
+      L(cx - s * 0.28, cy + i * s * 0.18, cx + s * 0.28, cy + i * s * 0.18);
+    }
   } else {
-    // Оружие и прочее: цветная планка с первой буквой
-    ctx.strokeStyle = "#d8dee8"; ctx.lineWidth = 4; ctx.lineCap = "round";
-    ctx.beginPath(); ctx.moveTo(cx - 8, cy + 8); ctx.lineTo(cx + 8, cy - 8);
-    ctx.stroke();
-    ctx.fillStyle = "#ffe278"; ctx.font = "bold 9px sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText(name[0].toUpperCase(), cx, cy + 3);
+    // Блюда и всё остальное: тарелка с содержимым
+    ctx.fillStyle = "#e8ecf4"; circle(cx, cy, s * 0.3);
+    ctx.fillStyle = "#eebe54"; circle(cx, cy, s * 0.17);
   }
 }
 
