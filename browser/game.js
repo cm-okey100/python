@@ -78,6 +78,10 @@ function showMenu(isPause) {
     : "Остров, пираты, пещера Стража и сигнальная ракетница";
   document.getElementById("btn-play").textContent =
     isPause ? "Продолжить" : "Играть";
+  // «Выйти в меню» — только на паузе: возвращает титульный экран,
+  // партия при этом остаётся на паузе, «Играть» продолжит её
+  document.getElementById("btn-exit").style.display =
+    isPause ? "block" : "none";
   menu.style.display = "flex";
   document.body.classList.remove("playing");
   refreshLoadButton();
@@ -120,6 +124,7 @@ document.getElementById("btn-help").onclick = () => {
 document.getElementById("btn-help-close").onclick = () => {
   document.getElementById("help").style.display = "none";
 };
+document.getElementById("btn-exit").onclick = () => showMenu(false);
 
 // ---------------------------------------------------------------------------
 // Аккаунт Яндекса и реклама: игра помнит игрока, на время ролика всё стоит
