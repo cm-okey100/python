@@ -29,6 +29,7 @@ from PyQt5.QtWidgets import (QApplication, QGridLayout, QLabel,
 
 from . import saves as saves_module
 from .config import *                # noqa: F401,F403
+from .movement import game_key
 from .window import GameWorld
 
 
@@ -80,6 +81,8 @@ CONTROLS_SECTIONS = (
     ("Игра", (
         ("P / F9", "сохранить / загрузить партию"),
         ("Esc", "пауза: закрыть окно, выйти в меню"),
+        ("Раскладка", "не важна: клавиши работают по положению, "
+                      "в русской Ц/Ф/Ы/В двигают, как WASD"),
     )),
 )
 
@@ -431,7 +434,7 @@ class MenuWindow(QWidget):
     # -----------------------------------------------------------------
     def keyPressEvent(self, event):
         """Клавиши меню: ↑ ↓ выбирают кнопку, Enter нажимает, Esc выходит."""
-        key = event.key()
+        key = game_key(event.key())     # раскладка не важна: Ц == W и т.д.
 
         # На страницах управления и сохранений выходящая клавиша — назад
         if self.pages.currentIndex() in (1, 2):

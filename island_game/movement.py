@@ -7,6 +7,38 @@ from .config import *                # noqa: F401,F403
 from .world import *                 # noqa: F401,F403
 
 
+# Русская раскладка: физическая клавиша та же, но Qt отдаёт кириллический
+# код («Ц» вместо W). Переводим его в латинский, чтобы играть можно было
+# с любой раскладкой клавиатуры. Коды кириллицы в Qt совпадают с Unicode
+# заглавных букв (Key_CyrillicTSE == 0x426 == ord("Ц") и т.д.), поэтому
+# берём ord() — имена Key_Cyrillic* в PyQt5 не экспортируются.
+CYRILLIC_TO_LATIN = {
+    ord("Ц"): Qt.Key_W,
+    ord("Ф"): Qt.Key_A,
+    ord("Ы"): Qt.Key_S,
+    ord("В"): Qt.Key_D,
+    ord("А"): Qt.Key_F,
+    ord("Ч"): Qt.Key_X,
+    ord("И"): Qt.Key_B,
+    ord("С"): Qt.Key_C,
+    ord("М"): Qt.Key_V,
+    ord("П"): Qt.Key_G,
+    ord("Е"): Qt.Key_T,
+    ord("Ь"): Qt.Key_M,
+    ord("К"): Qt.Key_R,
+    ord("Й"): Qt.Key_Q,
+    ord("У"): Qt.Key_E,
+    ord("Ш"): Qt.Key_I,
+    ord("Л"): Qt.Key_K,
+    ord("З"): Qt.Key_P,
+}
+
+
+def game_key(key):
+    """Код клавиши независимо от раскладки: кириллица -> латиница."""
+    return CYRILLIC_TO_LATIN.get(key, key)
+
+
 class MovementMixin:
     """Движение по карте и клавиши управления (WASD, стрелки, Space)."""
 
@@ -112,7 +144,7 @@ class MovementMixin:
 
     def keyPressEvent(self, event):
         """Обрабатывает клавиши движения, панели, удара, лодки, кухни и выхода."""
-        key = event.key()
+        key = game_key(event.key())     # раскладка не важна: Ц == W и т.д.
 
         if key == Qt.Key_Escape:
             # Esc сначала закрывает то, что открыто: карту, мастерскую

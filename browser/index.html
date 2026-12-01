@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Выживание на архипелаге</title>
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <style>
   html, body {
     margin: 0; padding: 0; height: 100%;
@@ -41,6 +41,31 @@
   #help td:first-child { color: #ffe278; font-weight: bold;
                          white-space: nowrap; }
   #loading { color: #96a0b2; font-size: 18px; }
+  /* Сенсорные кнопки: только на тачскринах и только во время игры */
+  #touch {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 5;
+    display: none; justify-content: space-between; align-items: flex-end;
+    padding: 12px; pointer-events: none; touch-action: none;
+    user-select: none; -webkit-user-select: none;
+  }
+  body.touch.playing #touch { display: flex; }
+  #touch .pad {
+    display: grid; grid-template-columns: repeat(3, 58px);
+    grid-template-rows: repeat(2, 58px); gap: 6px;
+  }
+  #touch .pad #t-up { grid-column: 2; grid-row: 1; }
+  #touch .pad #t-left { grid-column: 1; grid-row: 2; }
+  #touch .pad #t-down { grid-column: 2; grid-row: 2; }
+  #touch .pad #t-right { grid-column: 3; grid-row: 2; }
+  #touch .acts {
+    display: grid; grid-template-columns: repeat(3, auto); gap: 6px;
+  }
+  #touch button {
+    pointer-events: auto; min-width: 58px; min-height: 58px;
+    font-size: 15px; color: #e1e6f0; background: rgba(18, 22, 30, 0.75);
+    border: 2px solid #5c667a; border-radius: 12px;
+  }
+  #touch button:active { background: rgba(56, 68, 92, 0.9); }
 </style>
 </head>
 <body>
@@ -77,13 +102,36 @@
     <tr><td>P / F9</td><td>сохранить / загрузить партию</td></tr>
     <tr><td>Esc</td><td>пауза: меню с кнопками «Продолжить» и «Сохранить»</td></tr>
   </table>
+  <p>Раскладка клавиатуры не важна: клавиши работают по положению,
+  а не по букве — в русской раскладке Ц/Ф/Ы/В двигают, как WASD.</p>
+  <p>На телефоне и планшете вместо клавиатуры — кнопки на экране:
+  слева стрелки движения, справа удар, выстрел, сумка и остальное.</p>
   <p><b>Цель:</b> победить Стража в пещере с черепом на карте (M)
   и выстрелить из сигнальной ракетницы. Костёр в лагере не спасает.</p>
   <button class="mbtn small" id="btn-help-close">Назад</button>
 </div>
 
+<div id="touch">
+  <div class="pad">
+    <button id="t-up">▲</button>
+    <button id="t-left">◀</button>
+    <button id="t-down">▼</button>
+    <button id="t-right">▶</button>
+  </div>
+  <div class="acts">
+    <button id="t-attack">Удар</button>
+    <button id="t-fire">Выстрел</button>
+    <button id="t-use">Исп.</button>
+    <button id="t-bag">Сумка</button>
+    <button id="t-craft">Крафт</button>
+    <button id="t-map">Карта</button>
+    <button id="t-remedy">Лечись</button>
+    <button id="t-menu">Меню</button>
+  </div>
+</div>
+
 <script src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js"></script>
 <script src="https://yandex.ru/games/sdk/v2"></script>
-<script src="game.js?v=16"></script>
+<script src="game.js?v=17"></script>
 </body>
 </html>

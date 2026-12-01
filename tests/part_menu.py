@@ -126,6 +126,22 @@ def run(session):
     session.check("после финала «Играть» собирает новый мир",
                   menu.game is not old_game
                   and menu.game.game_over is False)
+
+    # 8) Раскладка не важна: русские буквы работают как латинские
+    #    на тех же физических клавишах (коды кириллицы в Qt == Unicode).
+    from island_game.movement import game_key
+    session.check("game_key: «Ц» == W, «Ф» == A, «Ч» == X, «З» == P",
+                  game_key(ord("Ц")) == Qt.Key_W
+                  and game_key(ord("Ф")) == Qt.Key_A
+                  and game_key(ord("Ч")) == Qt.Key_X
+                  and game_key(ord("З")) == Qt.Key_P)
+    _press(menu.game, ord("Ш"))     # «Ш» на месте I — сумка
+    session.check("«Ш» в игре открывает сумку, как I",
+                  menu.game.inventory_open is True)
+    _press(menu.game, ord("Ш"))
+    session.check("повторное «Ш» закрывает сумку",
+                  menu.game.inventory_open is False)
+
     menu.game.close()
     session.app.processEvents()
     session.app.sendPostedEvents(None, QEvent.DeferredDelete)

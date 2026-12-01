@@ -45,7 +45,7 @@ async function boot() {
   for (const name of PY_FILES) {
     // Абсолютный путь и версия против кэша: пакет лежит рядом с
     // index.html (и в архиве для Яндекс Игр, и в корне сервера)
-    const text = await (await fetch("/island_game/" + name + "?v=11")).text();
+    const text = await (await fetch("/island_game/" + name + "?v=12")).text();
     pyodide.FS.writeFile("/lib/island_game/" + name, text);
   }
   await pyodide.runPythonAsync(`
@@ -79,6 +79,7 @@ function showMenu(isPause) {
   document.getElementById("btn-play").textContent =
     isPause ? "Продолжить" : "Играть";
   menu.style.display = "flex";
+  document.body.classList.remove("playing");
   refreshLoadButton();
 }
 
@@ -87,6 +88,7 @@ function hideMenu() {
   document.getElementById("help").style.display = "none";
   inMenu = false;
   paused = false;
+  document.body.classList.add("playing");
   if (pyGame) pyGame.resume_game();
 }
 
@@ -167,12 +169,25 @@ if (window.YaGames) {
 // ---------------------------------------------------------------------------
 // Ввод: клавиатура и мышь -> строки клавиш для BrowserGame
 // ---------------------------------------------------------------------------
+// Клавиши читаем по event.code — это ФИЗИЧЕСКАЯ клавиша, поэтому раскладка
+// не важна: русская «Ц» на месте W двигает вверх, «Ч» на месте X стреляет.
+const CODEMAP = {
+  KeyW: "w", KeyA: "a", KeyS: "s", KeyD: "d", KeyF: "f", KeyX: "x",
+  KeyE: "e", KeyI: "i", KeyK: "k", KeyQ: "q", KeyR: "r", KeyB: "b",
+  KeyC: "c", KeyV: "v", KeyG: "g", KeyT: "t", KeyM: "m", KeyP: "p",
+  ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right",
+  Space: "space", Escape: "esc", Enter: "enter", F9: "f9",
+};
 const KEYMAP = {
   ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right",
   " ": "space", Escape: "esc", Enter: "enter",
 };
 
 function mapKey(event) {
+  if (CODEMAP[event.code] !== undefined) return CODEMAP[event.code];
+  const digit = /^(Digit|Numpad)([1-9])$/.exec(event.code || "");
+  if (digit) return digit[2];
+  // Запасной путь для клавиатур, где event.code не приходит
   if (KEYMAP[event.key] !== undefined) return KEYMAP[event.key];
   const key = event.key.toLowerCase();
   if ("wasdfxbcvgtmrqeikp".includes(key) && key.length === 1) return key;
@@ -224,6 +239,46 @@ canvas.addEventListener("wheel", (event) => {
   event.preventDefault();
   pyGame.scroll_hotbar(event.deltaY > 0 ? 1 : -1);
 }, { passive: false });
+
+// ---------------------------------------------------------------------------
+// Сенсорное управление: телефон и планшет играют кнопками на экране
+// ---------------------------------------------------------------------------
+// Кнопки показываются только на устройствах с тачскрином (класс touch
+// на body). Каждая кнопка шлёт те же строки клавиш, что и клавиатура,
+// поэтому логика одна на все устройства.
+const IS_TOUCH = "ontouchstart" in window || navigator.maxTouchPoints > 0;
+if (IS_TOUCH) document.body.classList.add("touch");
+
+function bindTouchButton(id, key) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  const down = (e) => {
+    e.preventDefault();
+    if (pyGame && !inMenu) pyGame.press(key);
+  };
+  const up = (e) => {
+    e.preventDefault();
+    if (pyGame) pyGame.release(key);
+  };
+  el.addEventListener("touchstart", down, { passive: false });
+  el.addEventListener("touchend", up, { passive: false });
+  el.addEventListener("touchcancel", up, { passive: false });
+  el.addEventListener("mousedown", down);
+  el.addEventListener("mouseup", up);
+}
+
+bindTouchButton("t-up", "up");
+bindTouchButton("t-down", "down");
+bindTouchButton("t-left", "left");
+bindTouchButton("t-right", "right");
+bindTouchButton("t-attack", "space");
+bindTouchButton("t-fire", "x");
+bindTouchButton("t-use", "e");
+bindTouchButton("t-bag", "i");
+bindTouchButton("t-craft", "k");
+bindTouchButton("t-map", "m");
+bindTouchButton("t-remedy", "r");
+bindTouchButton("t-menu", "esc");
 
 function hotbarLayout() {
   const size = 44, step = 48;
