@@ -45,7 +45,7 @@ async function boot() {
   for (const name of PY_FILES) {
     // Абсолютный путь и версия против кэша: пакет лежит рядом с
     // index.html (и в архиве для Яндекс Игр, и в корне сервера)
-    const text = await (await fetch("/island_game/" + name + "?v=10")).text();
+    const text = await (await fetch("/island_game/" + name + "?v=11")).text();
     pyodide.FS.writeFile("/lib/island_game/" + name, text);
   }
   await pyodide.runPythonAsync(`
@@ -120,7 +120,7 @@ document.getElementById("btn-help-close").onclick = () => {
 };
 
 // ---------------------------------------------------------------------------
-// Реклама Яндекс Игр: на время ролика всё останавливается
+// Аккаунт Яндекса и реклама: игра помнит игрока, на время ролика всё стоит
 // ---------------------------------------------------------------------------
 let ysdk = null;
 if (window.YaGames) {
@@ -138,6 +138,29 @@ if (window.YaGames) {
         },
       });
     }, 90000);
+    // Аккаунт игрока: у каждого свой слот сохранений, а облако Яндекса
+    // возвращает партию даже на другом устройстве
+    return sdk.getPlayer({ scopes: false }).catch(() => null);
+  }).then((player) => {
+    if (!player) return;
+    window.islandSaveKey = "island_save_" + player.getUniqueID();
+    const nameEl = document.getElementById("player-name");
+    nameEl.textContent = "Игрок: " + (player.getName() || "без имени");
+    nameEl.style.display = "block";
+    // Облачная партия аккаунта -> локальное зеркало (Python читает
+    // localStorage синхронно, облако — только через этот мост)
+    player.getData(["island_save"]).then((data) => {
+      if (data && data.island_save
+          && !localStorage.getItem(window.islandSaveKey)) {
+        localStorage.setItem(window.islandSaveKey, data.island_save);
+      }
+      if (pyGame) refreshLoadButton();
+    }).catch(() => {});
+    // Python зовёт этот мост из _store(): партия уходит в облако аккаунта
+    window.islandCloudSave = (text) => {
+      player.setData({ island_save: text }, true).catch(() => {});
+    };
+    if (pyGame) refreshLoadButton();
   }).catch(() => {});
 }
 

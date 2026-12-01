@@ -373,11 +373,28 @@ class BrowserGame(
             return False
         return self.restore_save(json.loads(text))
 
+    def _storage_key(self):
+        """
+        Ключ сохранения: у каждого аккаунта Яндекса — свой.
+
+        JavaScript после входа через YaGames кладёт в window.islandSaveKey
+        ключ вида «island_save_<id игрока>»; без аккаунта (localhost,
+        файл на компьютере) — общий ключ.
+        """
+        try:
+            from js import window
+            key = window.islandSaveKey
+            if key:
+                return str(key)
+        except Exception:
+            pass
+        return "island_save"
+
     def has_save(self):
         """Есть ли сохранение: в localStorage браузера или в файле."""
         try:
             from js import localStorage
-            if localStorage.getItem("island_save") is not None:
+            if localStorage.getItem(self._storage_key()) is not None:
                 return True
         except Exception:
             pass
@@ -385,8 +402,13 @@ class BrowserGame(
 
     def _store(self, text):
         try:
-            from js import localStorage
-            localStorage.setItem("island_save", text)
+            from js import localStorage, window
+            localStorage.setItem(self._storage_key(), text)
+            # Мост в облако Яндекса: партия привязана к аккаунту игрока
+            try:
+                window.islandCloudSave(text)
+            except Exception:
+                pass
             return
         except Exception:
             pass
@@ -397,7 +419,7 @@ class BrowserGame(
     def _read(self):
         try:
             from js import localStorage
-            text = localStorage.getItem("island_save")
+            text = localStorage.getItem(self._storage_key())
             if text is not None:
                 return text
         except Exception:
