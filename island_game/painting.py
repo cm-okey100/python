@@ -437,18 +437,6 @@ class PaintingMixin:
     # -----------------------------------------------------------------
     # Пещера: мрак, факел и клад
     # -----------------------------------------------------------------
-    def cave_light_radius(self):
-        """
-        Насколько светло вокруг человечка в гроте, в клетках.
-
-        Без факела это CAVE_LIGHT_RADIUS, а крафтовый факел из мастерской
-        светит дальше — на TORCH_LIGHT_BONUS клеток.
-        """
-        radius = CAVE_LIGHT_RADIUS
-        if self.inventory.get(TORCH, 0) > 0:
-            radius += TORCH_LIGHT_BONUS
-        return radius
-
     def draw_cave_darkness(self, painter):
         """
         Затягивает пещеру мраком, оставляя свет только вокруг человечка.

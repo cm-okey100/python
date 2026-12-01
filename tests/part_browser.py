@@ -118,3 +118,26 @@ def run(session):
     world.press("esc")
     session.check("esc ставит паузу и зовёт меню",
                   world.paused is True and calls == [1])
+    world.resume_game()
+
+    # 11) Пещера Стража: вход, тики и снимок не падают. Регрессия:
+    # snapshot() звал cave_light_radius() из оконной отрисовки, которой
+    # в браузере нет, — игра замирала при входе в любую пещеру.
+    guard_cave = next(c for c in world.caves
+                      if c.get("boss", {}).get("kind") == "guard")
+    row, col = sorted(guard_cave["cells"])[0]
+    world.player_row, world.player_col = row, col - 1
+    world.press("d")
+    session.check("человечек вошёл в пещеру Стража", world.in_cave is True)
+    for _ in range(10):
+        world.tick(100)
+    snap = world.snapshot()
+    session.check("снимок грота: босс и свет факела",
+                  snap["boss"]["kind"] == "guard"
+                  and snap["light_radius"] > 0,
+                  snap.get("boss"))
+    for key in ("w", "a", "s", "d"):
+        world.press(key)
+        world.tick(100)
+    session.check("движение по гроту не роняет снимок",
+                  world.snapshot()["in_cave"] is True)
