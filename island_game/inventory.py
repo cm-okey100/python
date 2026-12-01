@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Сумка человечка: подбор предметов, слоты и тексты нижней панели."""
 
-from PyQt5.QtCore import Qt
+from .qtshim import Qt
 
 from .config import *                # noqa: F401,F403
 from .texts import *                 # noqa: F401,F403

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Ходьба человечка по карте, плавание на плоту и обработка клавиш."""
 
-from PyQt5.QtCore import Qt
+from .qtshim import Qt
 
 from .config import *                # noqa: F401,F403
 from .world import *                 # noqa: F401,F403

@@ -62,7 +62,25 @@ class SaveMixin:
                              "на остров — и тогда F5.")
             return False
 
-        data = {
+        data = self.capture_save()
+
+        os.makedirs(SAVE_DIR, exist_ok=True)
+        with open(SAVE_PATH, "w", encoding="utf-8") as fh:
+            json.dump(data, fh, ensure_ascii=False)
+
+        self.set_message("Игра сохранена. F9 — загрузить, "
+                         "Esc — выйти в меню.")
+        return True
+
+    def capture_save(self):
+        """
+        Собирает сохранение в словарь: зерно, карта клетка в клетку,
+        пещеры, пираты, сумка, здоровье, сытость и счётчики.
+
+        Из этого словаря сохранение пишется в файл на компьютере и в
+        localStorage в браузере (см. browser_core.BrowserGame).
+        """
+        return {
             "version": SAVE_VERSION,
             "seed": self.seed,
             "player_row": self.player_row,
@@ -90,14 +108,6 @@ class SaveMixin:
             "villagers": [dict(villager) for villager in self.villagers],
             "caves": [self._capture_cave(cave) for cave in self.caves],
         }
-
-        os.makedirs(SAVE_DIR, exist_ok=True)
-        with open(SAVE_PATH, "w", encoding="utf-8") as fh:
-            json.dump(data, fh, ensure_ascii=False)
-
-        self.set_message("Игра сохранена. F9 — загрузить, "
-                         "Esc — выйти в меню.")
-        return True
 
     def _capture_world(self):
         """Карта мира клетка в клетку: сдвиги, планы чанков, клетки."""
@@ -133,11 +143,6 @@ class SaveMixin:
         побеждённые боссы. Работает и после проигрыша — загрузка
         возвращает человечка к сохранённому моменту.
         """
-        if self.in_cave:
-            self.set_message("В пещере загрузиться нельзя: выйдите "
-                             "на остров — и тогда F9.")
-            return False
-
         if not os.path.exists(SAVE_PATH):
             self.set_message("Сохранения нет: сыграйте партию "
                              "и нажмите P.")
@@ -145,6 +150,23 @@ class SaveMixin:
 
         with open(SAVE_PATH, encoding="utf-8") as fh:
             data = json.load(fh)
+
+        return self.restore_save(data)
+
+    def restore_save(self, data):
+        """
+        Восстанавливает игру из словаря сохранения.
+
+        Карта восстанавливается клетка в клетку (поэтому рост мира
+        сохраняется), пещеры собираются заново по карте и поверх них
+        раскладывается сохранённое: выбитая руда, забранный клад,
+        побеждённые боссы. Работает и после проигрыша — загрузка
+        возвращает человечка к сохранённому моменту.
+        """
+        if self.in_cave:
+            self.set_message("В пещере загрузиться нельзя: выйдите "
+                             "на остров — и тогда F9.")
+            return False
 
         if data.get("version") != SAVE_VERSION:
             self.set_message("Сохранение устарело — выйдите в меню (Esc) "

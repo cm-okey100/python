@@ -1,0 +1,677 @@
+/* Выживание на архипелаге — браузерный рендер и цикл.
+ *
+ * Логика игры — на Python (Pyodide, island_game/browser_core.py):
+ * каждый кадр зовём game.tick(dt) и game.snapshot(), а рисуем здесь,
+ * на canvas. Меню и пауза — HTML поверх: Esc или реклама Яндекса
+ * останавливают мир, по центру кнопки «Продолжить» и «Сохранить».
+ */
+
+const LOGICAL_W = 840, LOGICAL_H = 600, TILE = 40;
+
+const TILE_COLORS = {
+  grass: "#348246", sand: "#d6c382", water: "#3060a8", tree: "#1e5c32",
+  rock: "#78787e", fire: "#50463c", raft: "#3060a8", cave: "#26222e",
+  cave_wall: "#4e4858", cave_exit: "#686274", ore: "#383c4e",
+  furnace: "#604a3c", hut: "#9e7a4a",
+};
+
+let pyGame = null;          // BrowserGame в Pyodide
+let snapshot = null;        // последний снимок состояния
+let paused = true;          // меню/пауза: мир замирает
+let inMenu = true;          // показано ли меню
+let lastTime = 0;
+
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+// ---------------------------------------------------------------------------
+// Загрузка Pyodide и игрового пакета
+// ---------------------------------------------------------------------------
+const PY_FILES = [
+  "__init__.py", "qtshim.py", "config.py", "texts.py", "world.py",
+  "generator.py", "inventory.py", "hotbar.py", "craft.py", "actions.py",
+  "caves.py", "growth.py", "saves.py", "browser_core.py",
+];
+
+async function boot() {
+  const pyodide = await loadPyodide();
+  pyodide.FS.mkdirTree("/lib/island_game");
+  for (const name of PY_FILES) {
+    const text = await (await fetch("island_game/" + name)).text();
+    pyodide.FS.writeFile("/lib/island_game/" + name, text);
+  }
+  await pyodide.runPythonAsync(`
+import sys
+sys.path.insert(0, "/lib")
+from island_game.browser_core import BrowserGame
+game = BrowserGame()
+`);
+  pyGame = pyodide.globals.get("game");
+  pyGame.on_exit = () => showMenu(true);
+  document.getElementById("loading").style.display = "none";
+  setStatus("");
+  requestAnimationFrame(loop);
+}
+
+// ---------------------------------------------------------------------------
+// Меню и пауза: Esc или реклама — мир замирает, кнопки по центру
+// ---------------------------------------------------------------------------
+const menu = document.getElementById("menu");
+const statusEl = document.getElementById("status");
+
+function setStatus(text) { statusEl.textContent = text || ""; }
+
+function showMenu(isPause) {
+  paused = true;
+  inMenu = true;
+  if (pyGame) pyGame.pause_game();
+  document.getElementById("menu-sub").textContent = isPause
+    ? "Пауза: мир замер. Продолжить или сохранить?"
+    : "Остров, пираты, пещера Стража и сигнальная ракетница";
+  document.getElementById("btn-play").textContent =
+    isPause ? "Продолжить" : "Играть";
+  menu.style.display = "flex";
+  refreshLoadButton();
+}
+
+function hideMenu() {
+  menu.style.display = "none";
+  document.getElementById("help").style.display = "none";
+  inMenu = false;
+  paused = false;
+  if (pyGame) pyGame.resume_game();
+}
+
+function refreshLoadButton() {
+  const hasSave = !!localStorage.getItem("island_save");
+  document.getElementById("btn-load").disabled = !hasSave;
+  if (!hasSave) setStatus("Сохранений пока нет: сначала сохраните (P).");
+}
+
+document.getElementById("btn-play").onclick = () => {
+  if (!pyGame) return;
+  if (pyGame.game_over) pyGame.reset_game();
+  hideMenu();
+};
+document.getElementById("btn-save").onclick = () => {
+  if (!pyGame) return;
+  const ok = pyGame.save_game();
+  setStatus(ok ? "Сохранено." : pyGame.message);
+  refreshLoadButton();
+};
+document.getElementById("btn-load").onclick = () => {
+  if (!pyGame) return;
+  const ok = pyGame.load_game();
+  if (ok) { hideMenu(); } else { setStatus(pyGame.message); }
+};
+document.getElementById("btn-help").onclick = () => {
+  document.getElementById("help").style.display = "block";
+};
+document.getElementById("btn-help-close").onclick = () => {
+  document.getElementById("help").style.display = "none";
+};
+
+// ---------------------------------------------------------------------------
+// Реклама Яндекс Игр: на время ролика всё останавливается
+// ---------------------------------------------------------------------------
+let ysdk = null;
+if (window.YaGames) {
+  YaGames.init().then((sdk) => {
+    ysdk = sdk;
+    // Периодическая полноэкранная реклама: на open — пауза мира,
+    // на close — меню с кнопками «Продолжить» и «Сохранить»
+    setInterval(() => {
+      if (inMenu || !pyGame || pyGame.game_over) return;
+      ysdk.adv.showFullscreenAdv({
+        callbacks: {
+          onOpen: () => { paused = true; pyGame.pause_game(); },
+          onClose: () => { showMenu(true); },
+          onError: () => { showMenu(true); },
+        },
+      });
+    }, 90000);
+  }).catch(() => {});
+}
+
+// ---------------------------------------------------------------------------
+// Ввод: клавиатура и мышь -> строки клавиш для BrowserGame
+// ---------------------------------------------------------------------------
+const KEYMAP = {
+  ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right",
+  " ": "space", Escape: "esc", Enter: "enter",
+};
+
+function mapKey(event) {
+  if (KEYMAP[event.key] !== undefined) return KEYMAP[event.key];
+  const key = event.key.toLowerCase();
+  if ("wasdfxbcvgtmrqeikp".includes(key) && key.length === 1) return key;
+  if (key >= "1" && key <= "9") return key;
+  if (key === "f9") return "f9";
+  return null;
+}
+
+window.addEventListener("keydown", (event) => {
+  if (inMenu) {
+    if (event.key === "Escape") hideMenu();
+    return;
+  }
+  const key = mapKey(event);
+  if (key === null || !pyGame) return;
+  event.preventDefault();
+  if (!event.repeat) pyGame.press(key);
+});
+
+window.addEventListener("keyup", (event) => {
+  const key = mapKey(event);
+  if (key !== null && pyGame) pyGame.release(key);
+});
+
+function toScene(event) {
+  const rect = canvas.getBoundingClientRect();
+  const scale = rect.width / LOGICAL_W;
+  return {
+    x: (event.clientX - rect.left) / scale,
+    y: (event.clientY - rect.top) / scale,
+  };
+}
+
+canvas.addEventListener("mousedown", (event) => {
+  if (inMenu || !pyGame || !snapshot) return;
+  const pos = toScene(event);
+  if (event.button === 0) {
+    // ЛКМ: слот панели — выбрать, карта — удар в сторону курсора
+    const slot = hotbarSlotAt(pos);
+    if (slot !== null) { pyGame.select_hotbar_slot(slot + 1); return; }
+    attackTowards(pos);
+  } else if (event.button === 2) {
+    pyGame.use_hotbar_item();
+  }
+});
+canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+canvas.addEventListener("wheel", (event) => {
+  if (inMenu || !pyGame) return;
+  event.preventDefault();
+  pyGame.scroll_hotbar(event.deltaY > 0 ? 1 : -1);
+}, { passive: false });
+
+function hotbarLayout() {
+  const size = 44, step = 48;
+  const width = 9 * step - 4;
+  return { left: (LOGICAL_W - width) / 2, top: LOGICAL_H - 10 - size,
+           size, step };
+}
+
+function hotbarSlotAt(pos) {
+  const { left, top, size, step } = hotbarLayout();
+  for (let i = 0; i < 9; i++) {
+    const x = left + i * step;
+    if (pos.x >= x && pos.x <= x + size && pos.y >= top && pos.y <= top + size)
+      return i;
+  }
+  return null;
+}
+
+function attackTowards(pos) {
+  const [ox, oy] = snapshot.origin;
+  const px = (snapshot.player.col - ox) * TILE + TILE / 2;
+  const py = (snapshot.player.row - oy) * TILE + TILE / 2;
+  const dx = pos.x - px, dy = pos.y - py;
+  if (dx === 0 && dy === 0) return;
+  const key = Math.abs(dx) >= Math.abs(dy)
+    ? (dx > 0 ? "right" : "left") : (dy > 0 ? "down" : "up");
+  const dirs = { up: [-1, 0], down: [1, 0], left: [0, -1], right: [0, 1] };
+  pyGame.facing = dirs[key];
+  pyGame.attack(dirs[key][0], dirs[key][1]);
+}
+
+// ---------------------------------------------------------------------------
+// Игровой цикл
+// ---------------------------------------------------------------------------
+function loop(time) {
+  const dt = Math.min(100, time - lastTime);
+  lastTime = time;
+  if (!paused && pyGame) {
+    pyGame.tick(dt);
+    snapshot = pyGame.snapshot();
+  }
+  if (snapshot) render(snapshot);
+  requestAnimationFrame(loop);
+}
+
+// ---------------------------------------------------------------------------
+// Рендер
+// ---------------------------------------------------------------------------
+function render(s) {
+  ctx.fillStyle = "#1e222c";
+  ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+  const [ox, oy] = s.origin;
+
+  for (let r = 0; r < s.rows; r++)
+    for (let c = 0; c < s.cols; c++)
+      drawTile(s.tiles[r][c], c * TILE, r * TILE);
+
+  for (const item of s.items)
+    drawItem(item, (item.col - ox) * TILE, (item.row - oy) * TILE);
+
+  if (!s.in_cave) {
+    for (const p of s.pirates)
+      drawHumanoid((p.col - ox) * TILE + 20, (p.row - oy) * TILE + 20,
+                   "#c6463e", "#3c2a30", "#1c1a22", p.health / 24);
+    for (const v of s.villagers)
+      drawHumanoid((v.col - ox) * TILE + 20, (v.row - oy) * TILE + 20,
+                   "#6080a0", "#46546a", "#2e3a4e", null);
+  }
+
+  if (s.boss)
+    drawBoss(s.boss, (s.boss.col - ox) * TILE + 20,
+             (s.boss.row - oy) * TILE + 20);
+
+  drawHumanoid((s.player.col - ox) * TILE + 20,
+               (s.player.row - oy) * TILE + 20,
+               "#f0d65a", "#606e8e", "#5c3c1e", null, s.player.facing);
+
+  for (const b of s.bullets) {
+    ctx.fillStyle = "#ffd232";
+    ctx.beginPath();
+    ctx.arc((b.col - ox) * TILE + 20, (b.row - oy) * TILE + 20, 4, 0, 7);
+    ctx.fill();
+  }
+
+  if (s.in_cave) drawDarkness(s);
+  drawHeartsHunger(s);
+  drawHotbar(s);
+  drawMessage(s);
+
+  if (s.inventory_open) drawInventory(s);
+  if (s.craft_open) drawCraft(s);
+  if (s.map_open && s.map) drawBigMap(s.map);
+  if (s.game_over) drawGameOver(s);
+}
+
+function drawTile(tile, x, y) {
+  ctx.fillStyle = TILE_COLORS[tile] || "#3060a8";
+  ctx.fillRect(x, y, TILE, TILE);
+  ctx.strokeStyle = "rgba(0,0,0,0.15)";
+  ctx.strokeRect(x + 0.5, y + 0.5, TILE - 1, TILE - 1);
+
+  if (tile === "tree") {
+    ctx.fillStyle = "#8c5e32";
+    ctx.fillRect(x + 17, y + 20, 6, 16);
+    ctx.fillStyle = "#2a7a3e";
+    circle(x + 20, y + 12, 10); circle(x + 13, y + 18, 7); circle(x + 27, y + 18, 7);
+  } else if (tile === "rock") {
+    ctx.fillStyle = "#9e9ea6";
+    poly([[x+7,y+31],[x+6,y+19],[x+12,y+10],[x+21,y+7],[x+30,y+11],[x+33,y+21],[x+32,y+31]]);
+    ctx.fillStyle = "#c6c6ce";
+    ctx.fillRect(x + 12, y + 11, 8, 4);
+  } else if (tile === "cave" || tile === "cave_wall") {
+    ctx.fillStyle = tile === "cave" ? "#3e3a4a" : "#2c2836";
+    ctx.fillRect(x + 4, y + 4, TILE - 8, TILE - 8);
+  } else if (tile === "cave_exit") {
+    ctx.fillStyle = "#7e768c";
+    ctx.fillRect(x + 8, y + 5, TILE - 16, TILE - 10);
+    ctx.strokeStyle = "#e8e4f2";
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath();
+      ctx.moveTo(x + 12, y + 13 + i * 8); ctx.lineTo(x + 28, y + 13 + i * 8);
+      ctx.stroke();
+    }
+  } else if (tile === "fire") {
+    ctx.fillStyle = "#e68c28"; circle(x + 20, y + 22, 9);
+    ctx.fillStyle = "#f5c85a"; circle(x + 20, y + 20, 5);
+  } else if (tile === "raft") {
+    ctx.fillStyle = "#96653a";
+    ctx.fillRect(x + 3, y + 3, TILE - 6, TILE - 6);
+    ctx.strokeStyle = "#604018";
+    for (let i = 1; i < 3; i++) {
+      ctx.beginPath();
+      ctx.moveTo(x + 3 + i * 11, y + 3); ctx.lineTo(x + 3 + i * 11, y + 37);
+      ctx.stroke();
+    }
+  } else if (tile === "hut") {
+    ctx.fillStyle = "#ac8858"; ctx.fillRect(x + 7, y + 17, 26, 18);
+    ctx.fillStyle = "#c4a054";
+    poly([[x+3,y+18],[x+37,y+18],[x+20,y+5]]);
+    ctx.fillStyle = "#3c2c1e"; ctx.fillRect(x + 16, y + 25, 8, 10);
+  } else if (tile === "ore") {
+    ctx.fillStyle = "#484c5e";
+    poly([[x+7,y+31],[x+6,y+19],[x+12,y+10],[x+21,y+7],[x+30,y+11],[x+33,y+21],[x+32,y+31]]);
+    ctx.fillStyle = "#60c8eb";
+    poly([[x+16,y+4],[x+12,y+14],[x+20,y+14]]);
+    poly([[x+26,y+14],[x+22,y+24],[x+30,y+24]]);
+  } else if (tile === "furnace") {
+    ctx.fillStyle = "#7a523a"; ctx.fillRect(x + 7, y + 9, 26, 27);
+    ctx.fillStyle = "#1e1614";
+    ctx.beginPath(); ctx.arc(x + 20, y + 27, 7, Math.PI, 0); ctx.fill();
+  }
+}
+
+function drawItem(item, x, y) {
+  const cx = x + 20, cy = y + 20;
+  const name = item.item;
+  if (name === "банан") {
+    ctx.strokeStyle = "#ffd63c"; ctx.lineWidth = 5; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.arc(cx, cy - 3, 9, 0.3, Math.PI - 0.6); ctx.stroke();
+  } else if (name === "рыба") {
+    ctx.fillStyle = "#96cde1";
+    ctx.beginPath(); ctx.ellipse(cx, cy, 10, 5, 0, 0, 7); ctx.fill();
+    poly([[cx-9,cy],[cx-15,cy-5],[cx-15,cy+5]]);
+  } else if (name === "бревно") {
+    ctx.fillStyle = "#96653a"; ctx.fillRect(cx - 10, cy - 5, 20, 10);
+    ctx.fillStyle = "#c4a06c"; ctx.fillRect(cx + 6, cy - 5, 4, 10);
+  } else if (name === "камень") {
+    ctx.fillStyle = "#989aa0";
+    poly([[cx-8,cy+6],[cx-4,cy-6],[cx+5,cy-7],[cx+8,cy+3],[cx,cy+7]]);
+  } else if (name === "патрон") {
+    ctx.fillStyle = "#d6b25a"; ctx.fillRect(cx - 3, cy - 6, 6, 12);
+    ctx.fillStyle = "#d2965f"; ctx.fillRect(cx - 3, cy - 10, 6, 5);
+  } else if (name === "руда") {
+    ctx.fillStyle = "#54586a";
+    poly([[cx-8,cy+6],[cx-4,cy-6],[cx+5,cy-7],[cx+8,cy+3],[cx,cy+7]]);
+    ctx.fillStyle = "#60c8eb";
+    poly([[cx-2,cy-8],[cx-5,cy],[cx+1,cy]]);
+  } else if (name === "слиток") {
+    ctx.fillStyle = "#d8dee8";
+    poly([[cx-9,cy+5],[cx-6,cy-4],[cx+6,cy-4],[cx+9,cy+5]]);
+  } else if (name === "сигнальная ракетница") {
+    ctx.strokeStyle = "#d8dee8"; ctx.lineWidth = 4; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(cx - 9, cy + 7); ctx.lineTo(cx + 7, cy - 7);
+    ctx.stroke();
+    ctx.fillStyle = "#f0842d"; circle(cx + 9, cy - 9, 5);
+  } else {
+    // Оружие и прочее: цветная планка с первой буквой
+    ctx.strokeStyle = "#d8dee8"; ctx.lineWidth = 4; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(cx - 8, cy + 8); ctx.lineTo(cx + 8, cy - 8);
+    ctx.stroke();
+    ctx.fillStyle = "#ffe278"; ctx.font = "bold 9px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(name[0].toUpperCase(), cx, cy + 3);
+  }
+}
+
+function drawHumanoid(cx, cy, shirt, pants, hair, hpRatio, facing) {
+  ctx.lineCap = "round";
+  // ноги
+  ctx.strokeStyle = pants; ctx.lineWidth = 4;
+  line(cx - 3, cy + 5, cx - 4, cy + 12); line(cx + 3, cy + 5, cx + 4, cy + 12);
+  // руки
+  ctx.strokeStyle = shirt;
+  line(cx - 4, cy - 1, cx - 8, cy + 6); line(cx + 4, cy - 1, cx + 8, cy + 6);
+  // туловище
+  ctx.fillStyle = shirt;
+  roundRect(cx - 6, cy - 4, 12, 11, 4);
+  ctx.strokeStyle = "#281e14"; ctx.lineWidth = 1.5;
+  ctx.strokeRect(cx - 6, cy - 4, 12, 11);
+  // голова и волосы
+  ctx.fillStyle = "#eebe98"; circle(cx, cy - 10, 6);
+  ctx.strokeStyle = hair; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(cx, cy - 10, 6, Math.PI, 0); ctx.stroke();
+  // глаза
+  const [dr, dc] = facing || [0, 0];
+  ctx.fillStyle = "#281e14";
+  circle(cx - 2 + dc * 2, cy - 10 + dr, 1.2);
+  circle(cx + 2 + dc * 2, cy - 10 + dr, 1.2);
+  // полоска здоровья
+  if (hpRatio !== null && hpRatio !== undefined && hpRatio < 1) {
+    ctx.fillStyle = "#2c303c"; ctx.fillRect(cx - 12, cy - 22, 24, 4);
+    ctx.fillStyle = "#e86060";
+    ctx.fillRect(cx - 11, cy - 21, 22 * Math.max(0, hpRatio), 2);
+  }
+}
+
+function drawBoss(boss, cx, cy) {
+  const guard = boss.kind === "guard";
+  const body = guard ? "#965aaa" : "#7abe5c";
+  const dark = guard ? "#46285a" : "#2c4a22";
+  drawHumanoid(cx, cy, body, dark, dark, boss.health / boss.max);
+  // хлыст
+  ctx.strokeStyle = "#96653a"; ctx.lineWidth = 3; ctx.lineCap = "round";
+  line(cx - 8, cy + 6, cx - 16, cy + 12);
+}
+
+function drawDarkness(s) {
+  const [ox, oy] = s.origin;
+  const px = (s.player.col - ox) * TILE + 20;
+  const py = (s.player.row - oy) * TILE + 20;
+  const radius = s.light_radius * TILE;
+  const g = ctx.createRadialGradient(px, py, radius * 0.4, px, py, radius * 1.8);
+  g.addColorStop(0, "rgba(4,4,10,0)");
+  g.addColorStop(1, `rgba(4,4,10,${s.darkness / 255})`);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+}
+
+function drawHeartsHunger(s) {
+  const { left, top } = hotbarLayout();
+  const y = top - 47;
+  for (let i = 0; i < 10; i++) {
+    const ratio = Math.min(Math.max(s.health - i * 10, 0), 10) / 10;
+    drawHeart(left + 2 + i * 18, y, ratio);
+  }
+  const hw = 10 * 18 - 2;
+  for (let i = 0; i < 10; i++) {
+    const ratio = Math.min(Math.max(s.hunger - i * 10, 0), 10) / 10;
+    drawDrumstick(left + (9 * 48 - 4) - 2 - hw + i * 18, y, ratio);
+  }
+}
+
+function drawHeart(x, y, ratio) {
+  heartPath(x, y, 16);
+  ctx.fillStyle = "#421a1a"; ctx.fill();
+  if (ratio > 0) {
+    ctx.save();
+    ctx.beginPath(); ctx.rect(x - 1, y - 1, 16 * ratio + 1, 18); ctx.clip();
+    heartPath(x, y, 16);
+    ctx.fillStyle = "#d43030"; ctx.fill();
+    ctx.restore();
+  }
+}
+
+function heartPath(x, y, s) {
+  ctx.beginPath();
+  ctx.moveTo(x + s * 0.5, y + s * 0.92);
+  ctx.lineTo(x + s * 0.06, y + s * 0.45);
+  ctx.bezierCurveTo(x - s * 0.02, y + s * 0.12, x + s * 0.34, y - s * 0.04, x + s * 0.5, y + s * 0.22);
+  ctx.bezierCurveTo(x + s * 0.66, y - s * 0.04, x + s * 1.02, y + s * 0.12, x + s * 0.94, y + s * 0.45);
+  ctx.closePath();
+}
+
+function drawDrumstick(x, y, ratio) {
+  drumPath(x, y, 16, "#56341e");
+  if (ratio > 0) {
+    ctx.save();
+    ctx.beginPath(); ctx.rect(x - 1, y - 1, 16 * ratio + 1, 18); ctx.clip();
+    drumPath(x, y, 16, "#c67638");
+    ctx.restore();
+  }
+}
+
+function drumPath(x, y, s, color) {
+  ctx.fillStyle = color;
+  ctx.beginPath(); ctx.ellipse(x + s * 0.36, y + s * 0.42, s * 0.3, s * 0.32, 0, 0, 7);
+  ctx.fill();
+  ctx.strokeStyle = "#eee8dc"; ctx.lineWidth = 2.5; ctx.lineCap = "round";
+  line(x + s * 0.55, y + s * 0.55, x + s * 0.82, y + s * 0.82);
+  ctx.fillStyle = "#eee8dc";
+  circle(x + s * 0.84, y + s * 0.78, 2.4); circle(x + s * 0.78, y + s * 0.86, 2.4);
+}
+
+function drawHotbar(s) {
+  const { left, top, size, step } = hotbarLayout();
+  const width = 9 * step - 4;
+  ctx.fillStyle = "rgba(22,26,36,0.85)";
+  ctx.strokeStyle = "#303848";
+  roundRect(left - 6, top - 6, width + 12, size + 12, 4);
+  ctx.strokeRect(left - 6, top - 6, width + 12, size + 12);
+
+  for (let i = 0; i < 9; i++) {
+    const x = left + i * step;
+    ctx.fillStyle = i < s.hotbar.length ? "rgba(38,44,58,0.9)"
+                                        : "rgba(64,74,92,0.85)";
+    ctx.fillRect(x, top, size, size);
+    ctx.strokeStyle = "#303848"; ctx.lineWidth = 1;
+    ctx.strokeRect(x, top, size, size);
+    ctx.fillStyle = "#96a0b2"; ctx.font = "8px sans-serif";
+    ctx.textAlign = "right";
+    ctx.fillText(String(i + 1), x + size - 3, top + 9);
+    if (i < s.hotbar.length) {
+      const entry = s.hotbar[i];
+      drawItem({ item: entry.item },
+               x + size / 2 - 20, top + size / 2 - 20);
+      ctx.fillStyle = "#f8f9fc"; ctx.font = "bold 10px sans-serif";
+      ctx.textAlign = "right";
+      if (entry.count > 1) ctx.fillText(String(entry.count), x + size - 3, top + size - 4);
+      if (i === s.selected) {
+        ctx.strokeStyle = "#f8f9fc"; ctx.lineWidth = 3;
+        ctx.strokeRect(x - 2, top - 2, size + 4, size + 4);
+      }
+    }
+  }
+
+  ctx.fillStyle = "#f8f9fc"; ctx.font = "bold 11px sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText(s.hotbar_title, left + width / 2, top - 8);
+}
+
+function drawMessage(s) {
+  if (!s.message) return;
+  ctx.fillStyle = "rgba(10,14,22,0.6)";
+  ctx.fillRect(6, 6, LOGICAL_W - 12, 22);
+  ctx.fillStyle = "#ffe278"; ctx.font = "bold 12px sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText(s.message, 12, 21);
+}
+
+function panel(title, lines, footer) {
+  const w = 640, h = Math.min(520, 90 + lines.length * 24);
+  const x = (LOGICAL_W - w) / 2, y = (LOGICAL_H - h) / 2;
+  ctx.fillStyle = "rgba(18,22,30,0.95)";
+  ctx.strokeStyle = "#5c667a"; ctx.lineWidth = 2;
+  roundRect(x, y, w, h, 8);
+  ctx.strokeRect(x, y, w, h);
+  ctx.fillStyle = "#78c8ff"; ctx.font = "bold 16px sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText(title, x + 20, y + 28);
+  let ty = y + 56;
+  for (const line of lines) {
+    ctx.fillStyle = line.color || "#e1e6f0";
+    ctx.font = (line.bold ? "bold " : "") + "12px sans-serif";
+    ctx.fillText(line.text, x + 20, ty);
+    ty += 24;
+  }
+  if (footer) {
+    ctx.fillStyle = "#96a0b2"; ctx.font = "11px sans-serif";
+    ctx.fillText(footer, x + 20, y + h - 14);
+  }
+}
+
+function drawInventory(s) {
+  const lines = s.inventory_list.map((l) => ({
+    text: `${l.num}. ${l.text} — ${l.hint}`,
+    color: l.selected ? "#ffe278" : "#e1e6f0",
+    bold: l.selected,
+  }));
+  panel("Сумка (E — использовать, ← → — выбрать, Esc — закрыть)",
+        lines.length ? lines : [{ text: "пусто", color: "#96a0b2" }]);
+}
+
+function drawCraft(s) {
+  const lines = s.craft_list.map((l) => ({
+    text: `${l.num}. [${l.group}] ${l.text}`,
+    color: l.selected ? "#ffe278" : (l.available ? "#96dc96" : "#967878"),
+    bold: l.selected,
+  }));
+  panel("Мастерская (E — смастерить, ↑ ↓ — выбрать, Esc — закрыть)", lines);
+}
+
+function drawBigMap(m) {
+  const cell = 7;
+  const w = m.cols * cell, h = m.rows * cell;
+  const x = (LOGICAL_W - w) / 2, y = (LOGICAL_H - h) / 2;
+  ctx.fillStyle = "rgba(14,18,26,0.9)";
+  ctx.fillRect(x - 10, y - 28, w + 20, h + 50);
+  ctx.fillStyle = "#78c8ff"; ctx.font = "bold 13px sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText(m.in_cave ? "Карта грота" : "Карта архипелага",
+               x + w / 2, y - 10);
+
+  const [ox, oy] = m.origin;
+  for (let r = 0; r < m.rows; r++)
+    for (let c = 0; c < m.cols; c++) {
+      const t = m.tiles[r][c];
+      if (!t) continue;
+      ctx.fillStyle = TILE_COLORS[t] || "#3060a8";
+      if (t === "water" || t === "raft") ctx.fillStyle = "#284a88";
+      ctx.fillRect(x + c * cell, y + r * cell, cell, cell);
+    }
+
+  const mark = (row, col, color, rad) => {
+    ctx.fillStyle = color;
+    circle(x + (col - ox) * cell + 3, y + (row - oy) * cell + 3, rad);
+  };
+  for (const [r, c] of m.pirates) mark(r, c, "#c6463e", 2.5);
+  if (m.raft) mark(m.raft[0], m.raft[1], "#96653a", 3);
+  for (const [r, c] of m.caves) mark(r, c, "#1e1a28", 2.5);
+  for (const [r, c] of m.guard) {
+    ctx.fillStyle = "#f0eef4";
+    circle(x + (c - ox) * cell + 3, y + (r - oy) * cell + 3, 3);
+    ctx.fillStyle = "#1e1a22";
+    circle(x + (c - ox) * cell + 2, y + (r - oy) * cell + 2, 1);
+    circle(x + (c - ox) * cell + 4, y + (r - oy) * cell + 2, 1);
+  }
+  mark(m.player[0], m.player[1], "#f0d65a", 4);
+
+  ctx.fillStyle = "#96a0b2"; ctx.font = "10px sans-serif";
+  ctx.fillText("● вы  ● пираты  ● пещеры  ☠ Страж  ● плот   M — убрать",
+               x + w / 2, y + h + 16);
+}
+
+function drawGameOver(s) {
+  ctx.fillStyle = "rgba(10,12,18,0.8)";
+  ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+  ctx.fillStyle = "#ffe278"; ctx.textAlign = "center";
+  ctx.font = "bold 24px sans-serif";
+  const title = s.won ? (s.win_title || "Человечек спасся!") : "Пираты одолели человечка!";
+  ctx.fillText(title, LOGICAL_W / 2, 220);
+  ctx.font = "15px sans-serif";
+  ctx.fillText(`Повержено пиратов: ${s.defeated}   Шагов: ${s.steps}`,
+               LOGICAL_W / 2, 270);
+  ctx.fillText("Esc — меню: там «Играть» начинает заново",
+               LOGICAL_W / 2, 310);
+}
+
+// ---------------------------------------------------------------------------
+// Мелкие помощники рисования
+// ---------------------------------------------------------------------------
+function circle(x, y, r) {
+  ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+}
+function line(x1, y1, x2, y2) {
+  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+}
+function poly(points) {
+  ctx.beginPath();
+  ctx.moveTo(points[0][0], points[0][1]);
+  for (let i = 1; i < points.length; i++) ctx.lineTo(points[i][0], points[i][1]);
+  ctx.closePath(); ctx.fill();
+}
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, r);
+  ctx.fill();
+}
+
+// Растягиваем канвас на окно с сохранением пропорций
+function fitCanvas() {
+  const scale = Math.min(window.innerWidth / LOGICAL_W,
+                         window.innerHeight / LOGICAL_H);
+  canvas.style.width = `${LOGICAL_W * scale}px`;
+  canvas.style.height = `${LOGICAL_H * scale}px`;
+}
+window.addEventListener("resize", fitCanvas);
+fitCanvas();
+
+boot().catch((err) => {
+  setStatus("Не удалось загрузить игру: " + err);
+  console.error(err);
+});

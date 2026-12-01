@@ -29,5 +29,11 @@ from .config import *                # noqa: F401,F403
 from .texts import *                 # noqa: F401,F403
 from .world import *                 # noqa: F401,F403
 from .caves import *                 # noqa: F401,F403
-from .window import *                # noqa: F401,F403
-from .menu import *                  # noqa: F401,F403
+
+try:
+    from .window import *            # noqa: F401,F403
+    from .menu import *              # noqa: F401,F403
+except ImportError:
+    # В браузере (Pyodide) Qt нет: там вместо окна работает browser_core,
+    # а рисует JavaScript (см. browser/index.html и browser/game.js)
+    pass

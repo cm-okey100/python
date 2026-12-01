@@ -39,11 +39,12 @@ import traceback
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from tests import (part_automatic, part_bag, part_boss, part_build,
-                   part_cave, part_combat, part_craft, part_draw_map,
-                   part_flare, part_food, part_freefire, part_grow,
-                   part_hotbar, part_journey, part_map, part_menu,
-                   part_save, part_smelt, part_start, part_village)
+from tests import (part_automatic, part_bag, part_boss, part_browser,
+                   part_build, part_cave, part_combat, part_craft,
+                   part_draw_map, part_flare, part_food, part_freefire,
+                   part_grow, part_hotbar, part_journey, part_map,
+                   part_menu, part_save, part_smelt, part_start,
+                   part_village)
 from tests.harness import Session
 
 # Разделы идут строго по порядку: они передают состояние друг другу.
@@ -68,6 +69,7 @@ SECTIONS = (
     part_save,       # 35: сохранения — F5 пишет игру, F9 возвращает
     part_village,    # 36: деревня жителей — хижины и торговля (T)
     part_boss,       # 37: пещера Стража — босс 1000 HP и ракетница
+    part_browser,    # 38: браузерное ядро — игра без Qt (Pyodide)
 )
 
 

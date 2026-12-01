@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Выживание на архипелаге</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: #1e222c; overflow: hidden;
+    font-family: "Segoe UI", Arial, sans-serif;
+  }
+  #wrap { position: fixed; inset: 0; display: flex;
+          align-items: center; justify-content: center; }
+  canvas { background: #1e222c; image-rendering: pixelated; }
+  /* Меню и пауза: затемнение и кнопки по центру */
+  #menu {
+    position: fixed; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 14px;
+    background: rgba(10, 14, 22, 0.72); z-index: 10;
+  }
+  #menu h1 { color: #78c8ff; font-size: 42px; margin: 0 0 6px;
+             text-shadow: 0 2px 8px #000; }
+  #menu .sub { color: #96a0b2; font-size: 16px; margin-bottom: 18px; }
+  .mbtn {
+    min-width: 280px; padding: 14px 26px; font-size: 20px;
+    color: #e1e6f0; background: #12161e; border: 2px solid #5c667a;
+    border-radius: 10px; cursor: pointer; text-align: center;
+  }
+  .mbtn:hover { background: #38445c; }
+  .mbtn:disabled { opacity: 0.45; cursor: default; }
+  .mbtn.small { min-width: 200px; font-size: 16px; padding: 10px 18px; }
+  #status { color: #96a0b2; font-size: 14px; min-height: 18px; }
+  #help {
+    position: fixed; inset: 0; display: none; z-index: 11;
+    background: rgba(10, 14, 22, 0.85); color: #e1e6f0;
+    padding: 40px; overflow: auto; font-size: 15px; line-height: 1.5;
+  }
+  #help h2 { color: #78c8ff; }
+  #help td { padding: 2px 14px 2px 0; }
+  #help td:first-child { color: #ffe278; font-weight: bold;
+                         white-space: nowrap; }
+  #loading { color: #96a0b2; font-size: 18px; }
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="game" width="840" height="600"></canvas></div>
+
+<div id="menu">
+  <h1>Выживание на архипелаге</h1>
+  <div class="sub" id="menu-sub">Остров, пираты, пещера Стража
+    и сигнальная ракетница</div>
+  <button class="mbtn" id="btn-play">Играть</button>
+  <button class="mbtn" id="btn-save">Сохранить (P)</button>
+  <button class="mbtn" id="btn-load">Загрузить (F9)</button>
+  <button class="mbtn" id="btn-help">Управление</button>
+  <div id="status"></div>
+  <div id="loading">Загрузка острова…</div>
+</div>
+
+<div id="help">
+  <h2>Управление</h2>
+  <table>
+    <tr><td>WASD / стрелки</td><td>идти; шаг в пирата — удар, в дерево — рубка, в скалу — камни</td></tr>
+    <tr><td>ЛКМ по карте</td><td>удар в сторону курсора</td></tr>
+    <tr><td>ПКМ</td><td>использовать предмет из слота</td></tr>
+    <tr><td>Space / F</td><td>удар в сторону взгляда</td></tr>
+    <tr><td>X</td><td>выстрел: огнестрел или лук со стрелами</td></tr>
+    <tr><td>E или I</td><td>сумка; внутри неё E — использовать</td></tr>
+    <tr><td>K</td><td>мастерская (крафт)</td></tr>
+    <tr><td>Q</td><td>выбросить предмет под ноги</td></tr>
+    <tr><td>R</td><td>применить снадобье</td></tr>
+    <tr><td>B</td><td>плот у моря, печь на ровной земле</td></tr>
+    <tr><td>C / V / G / T / M</td><td>котелок / плавка / рыбалка / торговля / карта</td></tr>
+    <tr><td>1…9, колесо</td><td>выбрать слот панели</td></tr>
+    <tr><td>P / F9</td><td>сохранить / загрузить партию</td></tr>
+    <tr><td>Esc</td><td>пауза: меню с кнопками «Продолжить» и «Сохранить»</td></tr>
+  </table>
+  <p><b>Цель:</b> победить Стража в пещере с черепом на карте (M)
+  и выстрелить из сигнальной ракетницы. Костёр в лагере не спасает.</p>
+  <button class="mbtn small" id="btn-help-close">Назад</button>
+</div>
+
+<script src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js"></script>
+<script src="https://yandex.ru/games/sdk/v2"></script>
+<script src="game.js"></script>
+</body>
+</html>
