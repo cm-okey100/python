@@ -243,11 +243,35 @@ canvas.addEventListener("wheel", (event) => {
 // ---------------------------------------------------------------------------
 // Сенсорное управление: телефон и планшет играют кнопками на экране
 // ---------------------------------------------------------------------------
-// Кнопки показываются только на устройствах с тачскрином (класс touch
-// на body). Каждая кнопка шлёт те же строки клавиш, что и клавиатура,
-// поэтому логика одна на все устройства.
-const IS_TOUCH = "ontouchstart" in window || navigator.maxTouchPoints > 0;
-if (IS_TOUCH) document.body.classList.add("touch");
+// Тип устройства определяем сами: телефон, планшет или компьютер —
+// и включаем свой режим управления (кнопки на экране или клавиатура
+// с мышью). Класс dev-* на body включает нужную раскладку в CSS.
+function detectDevice() {
+  const ua = navigator.userAgent;
+  const coarse = matchMedia("(pointer: coarse)").matches;
+  const shortSide = Math.min(screen.width, screen.height);
+  // iPad с iPadOS 13+ притворяется Macintosh — узнаём его по тачскрину
+  const iPad = /iPad/.test(ua)
+    || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  const phone = /Android.*Mobile|iPhone|iPod|Windows Phone/i.test(ua)
+    || (coarse && shortSide < 600);
+  const tablet = iPad || /Tablet|PlayBook/i.test(ua)
+    || (/Android/i.test(ua) && !/Mobile/i.test(ua))
+    || (!phone && coarse && shortSide < 1600);
+  if (phone) return "phone";
+  if (tablet) return "tablet";
+  return "desktop";
+}
+
+const DEVICE = detectDevice();
+document.body.classList.add("dev-" + DEVICE);
+const DEVICE_NAMES = {
+  phone: "телефон — управление кнопками на экране",
+  tablet: "планшет — управление кнопками на экране",
+  desktop: "компьютер — клавиатура и мышь",
+};
+const deviceEl = document.getElementById("device-info");
+if (deviceEl) deviceEl.textContent = "Устройство: " + DEVICE_NAMES[DEVICE];
 
 function bindTouchButton(id, key) {
   const el = document.getElementById(id);
