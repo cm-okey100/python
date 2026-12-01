@@ -373,24 +373,39 @@ class BrowserGame(
             return False
         return self.restore_save(json.loads(text))
 
+    def has_save(self):
+        """Есть ли сохранение: в localStorage браузера или в файле."""
+        try:
+            from js import localStorage
+            if localStorage.getItem("island_save") is not None:
+                return True
+        except Exception:
+            pass
+        return os.path.exists(SAVE_PATH)
+
     def _store(self, text):
         try:
             from js import localStorage
             localStorage.setItem("island_save", text)
-        except ImportError:
-            os.makedirs(SAVE_DIR, exist_ok=True)
-            with open(SAVE_PATH, "w", encoding="utf-8") as fh:
-                fh.write(text)
+            return
+        except Exception:
+            pass
+        os.makedirs(SAVE_DIR, exist_ok=True)
+        with open(SAVE_PATH, "w", encoding="utf-8") as fh:
+            fh.write(text)
 
     def _read(self):
         try:
             from js import localStorage
-            return localStorage.getItem("island_save")
-        except ImportError:
-            if not os.path.exists(SAVE_PATH):
-                return None
-            with open(SAVE_PATH, encoding="utf-8") as fh:
-                return fh.read()
+            text = localStorage.getItem("island_save")
+            if text is not None:
+                return text
+        except Exception:
+            pass
+        if not os.path.exists(SAVE_PATH):
+            return None
+        with open(SAVE_PATH, encoding="utf-8") as fh:
+            return fh.read()
 
     # -----------------------------------------------------------------
     # Снимок состояния для рендера на JavaScript
@@ -476,6 +491,10 @@ class BrowserGame(
             "map": self._map_snapshot() if self.map_open else None,
         }
         return data
+
+    def snapshot_json(self):
+        """Снимок строкой JSON: из Pyodide его удобно читать в JavaScript."""
+        return json.dumps(self.snapshot(), ensure_ascii=False)
 
     def _camera_origin(self):
         """Левый верхний угол видимой части карты (как в оконной игре)."""

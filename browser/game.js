@@ -24,20 +24,28 @@ let lastTime = 0;
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
 
+// Ошибки рендера и цикла показываем в статусе — так их видно и в отладке
+window.addEventListener("error", (event) => {
+  const el = document.getElementById("status");
+  if (el) el.textContent = "JS: " + event.message;
+});
+
 // ---------------------------------------------------------------------------
 // Загрузка Pyodide и игрового пакета
 // ---------------------------------------------------------------------------
 const PY_FILES = [
   "__init__.py", "qtshim.py", "config.py", "texts.py", "world.py",
   "generator.py", "inventory.py", "hotbar.py", "craft.py", "actions.py",
-  "caves.py", "growth.py", "saves.py", "browser_core.py",
+  "caves.py", "growth.py", "movement.py", "saves.py", "browser_core.py",
 ];
 
 async function boot() {
   const pyodide = await loadPyodide();
   pyodide.FS.mkdirTree("/lib/island_game");
   for (const name of PY_FILES) {
-    const text = await (await fetch("island_game/" + name)).text();
+    // Абсолютный путь и версия против кэша: пакет лежит рядом с
+    // index.html (и в архиве для Яндекс Игр, и в корне сервера)
+    const text = await (await fetch("/island_game/" + name + "?v=8")).text();
     pyodide.FS.writeFile("/lib/island_game/" + name, text);
   }
   await pyodide.runPythonAsync(`
@@ -83,7 +91,7 @@ function hideMenu() {
 }
 
 function refreshLoadButton() {
-  const hasSave = !!localStorage.getItem("island_save");
+  const hasSave = pyGame && pyGame.has_save();
   document.getElementById("btn-load").disabled = !hasSave;
   if (!hasSave) setStatus("Сохранений пока нет: сначала сохраните (P).");
 }
@@ -230,11 +238,18 @@ function attackTowards(pos) {
 function loop(time) {
   const dt = Math.min(100, time - lastTime);
   lastTime = time;
-  if (!paused && pyGame) {
-    pyGame.tick(dt);
-    snapshot = pyGame.snapshot();
+  try {
+    if (!paused && pyGame) {
+      pyGame.tick(dt);
+      snapshot = JSON.parse(pyGame.snapshot_json());
+    }
+    if (snapshot) render(snapshot);
+  } catch (err) {
+    // Показываем ошибку цикла в меню — так её видно без консоли
+    menu.style.display = "flex";
+    setStatus("JS: " + err);
+    throw err;
   }
-  if (snapshot) render(snapshot);
   requestAnimationFrame(loop);
 }
 
