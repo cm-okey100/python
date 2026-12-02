@@ -103,8 +103,6 @@ class BrowserGame(
                                      single_shot=True)
         self.pirate_timer = PyTimer(PIRATE_DELAY_MS, self.on_pirate_timer)
         self.hunger_timer = PyTimer(HUNGER_TICK_MS, self.on_hunger_tick)
-        self.attack_timer = PyTimer(ATTACK_COOLDOWN_MS,
-                                    self.ready_to_attack, single_shot=True)
         self.cook_timer = PyTimer(COOK_TIME_MS, self.finish_cooking,
                                   single_shot=True)
         self.smelt_timer = PyTimer(SMELT_TIME_MS, self.finish_smelting,
@@ -168,7 +166,6 @@ class BrowserGame(
 
         self.message = ""
         self.attack_ready = True
-        self.attack_timer.stop()
         self.cook_timer.stop()
         self.smelt_timer.stop()
         self.hunger_timer.stop()
@@ -214,7 +211,6 @@ class BrowserGame(
         if self.paused:
             return
         self.timer.tick(dt)
-        self.attack_timer.tick(dt)
         self.bullet_timer.tick(dt)
         self.cook_timer.tick(dt)
         self.smelt_timer.tick(dt)

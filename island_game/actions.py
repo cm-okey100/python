@@ -51,8 +51,36 @@ class ActionMixin:
                     if item in WEAPON_DAMAGE]
         return max(damages)
 
+    def drop_item(self, row, col, reward):
+        """
+        Кладёт добычу побеждённого врага на его клетку.
+
+        Если клетка уже занята другим предметом (например, бананом из
+        клада), добыча НЕ пропадает: ищется ближайшая свободная
+        проходимая клетка рядом, а если и там тесно — добыча сразу
+        попадает в сумку.
+        """
+        if (row, col) not in self.items:
+            self.items[(row, col)] = reward
+            return
+        for radius in (1, 2, 3):
+            for dr in range(-radius, radius + 1):
+                for dc in range(-radius, radius + 1):
+                    if max(abs(dr), abs(dc)) != radius:
+                        continue
+                    spot = (row + dr, col + dc)
+                    if not map_inside(self.world, *spot):
+                        continue
+                    if self.world[spot[0]][spot[1]] not in WALKABLE:
+                        continue
+                    if spot in self.items:
+                        continue
+                    self.items[spot] = reward
+                    return
+        self.inventory[reward] = self.inventory.get(reward, 0) + 1
+
     def ready_to_attack(self):
-        """Разрешает следующий удар (вызывается после небольшой паузы)."""
+        """Удары без паузы: оставлено для совместимости со старым кодом."""
         self.attack_ready = True
 
     def attack(self, drow, dcol):
@@ -87,13 +115,6 @@ class ActionMixin:
             self.set_message("Житель мирный — по нему не бьют. "
                              "С жителями торгуют (T).")
             return False
-
-        if not self.attack_ready:
-            self.set_message("Вы ещё не успели замахнуться...")
-            return False
-
-        self.attack_ready = False
-        self.attack_timer.start()
 
         if pirate is not None:
             return self.hit_pirate(pirate, row, col)
@@ -138,9 +159,7 @@ class ActionMixin:
         if pirate["health"] <= 0:
             self.pirates = [other for other in self.pirates if other is not pirate]
             self.defeated += 1
-
-            if (row, col) not in self.items:
-                self.items[(row, col)] = BANANA
+            self.drop_item(row, col, BANANA)
 
             if self.pirates:
                 self.set_message(f"Пират повержен! Осталось пиратов: "
@@ -165,8 +184,7 @@ class ActionMixin:
         if boss["health"] <= 0:
             self.pirates = [other for other in self.pirates if other is not boss]
             reward = boss.get("drops", BANANA)
-            if (row, col) not in self.items:
-                self.items[(row, col)] = reward
+            self.drop_item(row, col, reward)
             self.set_message(f"{name} повержен! Выпадает {reward} — "
                              f"шагните на эту клетку, чтобы подобрать.")
         else:
@@ -188,8 +206,7 @@ class ActionMixin:
                             if other is not boss and not other.get("is_minion")]
             self.defeated += 1
             reward = boss.get("drops", BANANA)
-            if (row, col) not in self.items:
-                self.items[(row, col)] = reward
+            self.drop_item(row, col, reward)
             self.set_message(f"{SPURT_NAME} повержен! Он отступает, "
                              f"а из-под него торчит {reward} — шагните на "
                              f"эту клетку, чтобы подобрать.")
@@ -209,8 +226,7 @@ class ActionMixin:
             self.pirates = [other for other in self.pirates if other is not minion]
             self.defeated += 1
             reward = minion.get("drops", BANANA)
-            if (row, col) not in self.items:
-                self.items[(row, col)] = reward
+            self.drop_item(row, col, reward)
             self.set_message("Слуга Спут упокоилась. На её месте лежит "
                              f"{reward}.")
         else:
@@ -330,8 +346,6 @@ class ActionMixin:
             self.set_message("Выстрел! Патрон израсходован.")
         else:
             self.set_message("Выстрел! Стрела израсходована.")
-        self.attack_ready = False
-        self.attack_timer.start()
         self.bullet_timer.start()
         self.update()
         return True
@@ -1434,7 +1448,6 @@ class ActionMixin:
         self.pirate_timer.stop()
         self.hunger_timer.stop()
         self.timer.stop()
-        self.attack_timer.stop()
         self.cook_timer.stop()
         self.smelt_timer.stop()
         self.message_timer.stop()

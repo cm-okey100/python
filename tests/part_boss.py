@@ -130,3 +130,30 @@ def run(session):
     world.render(pixmap)
     session.check("карта с черепом Стража рисуется без ошибок",
                   len(session.paint_errors) == before_map)
+
+    # 7) Дроп не пропадает: если клетка побеждённого врага занята
+    #    другим предметом, добыча ложится на соседнюю свободную.
+    world.reset_game()
+    spot = next((r, c) for r in range(len(world.world))
+                for c in range(len(world.world[0]))
+                if world.world[r][c] in game.WALKABLE)
+    world.items[spot] = game.BANANA
+    world.drop_item(spot[0], spot[1], game.FLARE_GUN)
+    dropped = [cell for cell, item in world.items.items()
+               if item == game.FLARE_GUN]
+    session.check("добыча легла рядом с занятой клеткой",
+                  len(dropped) == 1 and dropped[0] != spot
+                  and max(abs(dropped[0][0] - spot[0]),
+                          abs(dropped[0][1] - spot[1])) <= 3, dropped)
+
+    # 8) Бой без паузы: два удара подряд оба проходят.
+    world.reset_game()
+    pirate = world.pirates[0]
+    world.player_row, world.player_col = pirate["row"], pirate["col"] - 1
+    before = pirate["health"]
+    world.attack(0, 1)
+    world.attack(0, 1)
+    session.check("два удара подряд без «замаха»",
+                  pirate["health"] <= before - 2 * game.PUNCH_DAMAGE
+                  or pirate["health"] <= 0,
+                  (before, pirate["health"]))

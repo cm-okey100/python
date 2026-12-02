@@ -54,8 +54,8 @@ def run(session):
     session.check("пират получил 4 урона",
           session.world.pirates[0]["health"] == game.PIRATE_HEALTH - game.PUNCH_DAMAGE,
           session.world.pirates[0])
-    session.check("следующий удар пока недоступен", session.world.attack(0, 1) is False)
-    session.world.attack_ready = True
+    session.check("следующий удар доступен сразу — паузу убрали",
+                  session.world.attack(0, 1) is True)
     session.check("шаг в пирата это удар, а не шаг",
           session.world.try_move(0, 1) is True
           and (session.world.player_row, session.world.player_col) == session.player)
