@@ -399,24 +399,15 @@ function render(s) {
   for (const item of s.items)
     drawItem(item, (item.col - ox) * TILE, (item.row - oy) * TILE);
 
-  // Пираты — на острове, а в гроте в их списке живут Спут со слугами:
-  // огненные враги пещеры, их видно поверх мрака (как в оконной игре)
-  for (const p of s.pirates) {
-    const px = (p.col - ox) * TILE + 20, py = (p.row - oy) * TILE + 20;
-    if (p.spurt) drawSpurt(px, py, p.health / 40, false);
-    else if (p.minion) drawSpurt(px, py, p.health / 16, true);
-    else if (!s.in_cave)
-      drawHumanoid(px, py, "#c6463e", "#3c2a30", "#1c1a22", p.health / 24);
-  }
+  // На острове рисуем пиратов и жителей; враги грота — после мрака
   if (!s.in_cave) {
+    for (const p of s.pirates)
+      drawHumanoid((p.col - ox) * TILE + 20, (p.row - oy) * TILE + 20,
+                   "#c6463e", "#3c2a30", "#1c1a22", p.health / 24);
     for (const v of s.villagers)
       drawHumanoid((v.col - ox) * TILE + 20, (v.row - oy) * TILE + 20,
                    "#6080a0", "#46546a", "#2e3a4e", null);
   }
-
-  if (s.boss)
-    drawBoss(s.boss, (s.boss.col - ox) * TILE + 20,
-             (s.boss.row - oy) * TILE + 20);
 
   drawHumanoid((s.player.col - ox) * TILE + 20,
                (s.player.row - oy) * TILE + 20,
@@ -429,7 +420,19 @@ function render(s) {
     ctx.fill();
   }
 
-  if (s.in_cave) drawDarkness(s);
+  if (s.in_cave) {
+    drawDarkness(s);
+    // Врагов грота рисуем ПОВЕРХ мрака, как в оконной игре: человечек
+    // обязан видеть, кто на него идёт (см. draw_spurt_crew в painting.py)
+    for (const p of s.pirates) {
+      const px = (p.col - ox) * TILE + 20, py = (p.row - oy) * TILE + 20;
+      if (p.spurt) drawSpurt(px, py, p.health / 40, false);
+      else if (p.minion) drawSpurt(px, py, p.health / 16, true);
+    }
+    if (s.boss)
+      drawBoss(s.boss, (s.boss.col - ox) * TILE + 20,
+               (s.boss.row - oy) * TILE + 20);
+  }
   drawHeartsHunger(s);
   drawHotbar(s);
   drawMessage(s);
