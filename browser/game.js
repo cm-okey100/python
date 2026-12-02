@@ -45,7 +45,7 @@ async function boot() {
   for (const name of PY_FILES) {
     // Абсолютный путь и версия против кэша: пакет лежит рядом с
     // index.html (и в архиве для Яндекс Игр, и в корне сервера)
-    const text = await (await fetch("/island_game/" + name + "?v=13")).text();
+    const text = await (await fetch("/island_game/" + name + "?v=14")).text();
     pyodide.FS.writeFile("/lib/island_game/" + name, text);
   }
   await pyodide.runPythonAsync(`
@@ -399,10 +399,16 @@ function render(s) {
   for (const item of s.items)
     drawItem(item, (item.col - ox) * TILE, (item.row - oy) * TILE);
 
+  // Пираты — на острове, а в гроте в их списке живут Спут со слугами:
+  // огненные враги пещеры, их видно поверх мрака (как в оконной игре)
+  for (const p of s.pirates) {
+    const px = (p.col - ox) * TILE + 20, py = (p.row - oy) * TILE + 20;
+    if (p.spurt) drawSpurt(px, py, p.health / 40, false);
+    else if (p.minion) drawSpurt(px, py, p.health / 16, true);
+    else if (!s.in_cave)
+      drawHumanoid(px, py, "#c6463e", "#3c2a30", "#1c1a22", p.health / 24);
+  }
   if (!s.in_cave) {
-    for (const p of s.pirates)
-      drawHumanoid((p.col - ox) * TILE + 20, (p.row - oy) * TILE + 20,
-                   "#c6463e", "#3c2a30", "#1c1a22", p.health / 24);
     for (const v of s.villagers)
       drawHumanoid((v.col - ox) * TILE + 20, (v.row - oy) * TILE + 20,
                    "#6080a0", "#46546a", "#2e3a4e", null);
@@ -744,6 +750,22 @@ function drawItemIcon(name, cx, cy, s) {
       ctx.lineWidth = s * 0.06;
       L(tx, ty, tx + s * 0.2, ty - s * 0.2);
     }
+  } else if (name === "жареная рыба" || name === "пир рыбака") {
+    // Рыба на тарелке; у пира — вторая рыбка
+    ctx.fillStyle = "#e8ecf4"; circle(cx, cy + s * 0.06, s * 0.3);
+    ctx.fillStyle = "#c88a4a";
+    ctx.beginPath(); ctx.ellipse(cx, cy, s * 0.24, s * 0.12, 0, 0, 7); ctx.fill();
+    poly([[cx - s * 0.22, cy], [cx - s * 0.36, cy - s * 0.12],
+          [cx - s * 0.36, cy + s * 0.12]]);
+    if (name === "пир рыбака") {
+      ctx.fillStyle = "#daa25c";
+      ctx.beginPath(); ctx.ellipse(cx + s * 0.05, cy - s * 0.14, s * 0.18,
+                                   s * 0.09, 0, 0, 7); ctx.fill();
+    }
+  } else if (name === "печёный банан") {
+    ctx.strokeStyle = "#d8a03c"; ctx.lineWidth = s * 0.16;
+    ctx.beginPath(); ctx.arc(cx, cy - 2, s * 0.28, 0.3, Math.PI - 0.6); ctx.stroke();
+    ctx.fillStyle = "#8a5a24"; circle(cx + s * 0.22, cy + s * 0.12, s * 0.05);
   } else {
     // Блюда и всё остальное: тарелка с содержимым
     ctx.fillStyle = "#e8ecf4"; circle(cx, cy, s * 0.3);
@@ -781,8 +803,22 @@ function drawHumanoid(cx, cy, shirt, pants, hair, hpRatio, facing) {
   }
 }
 
-function drawBoss(boss, cx, cy) {
-  const guard = boss.kind === "guard";
+// Спут и его слуги: огненные человечки с огоньком на макушке,
+// у главаря — клешня (см. draw_spurt в painting.py)
+function drawSpurt(cx, cy, hpRatio, small) {
+  const body = small ? "#faa57d" : "#e86e4e";
+  const dark = "#782820";
+  drawHumanoid(cx, cy, body, dark, dark, hpRatio);
+  ctx.fillStyle = "#ffc850"; circle(cx, cy - 16, small ? 3 : 4);
+  ctx.fillStyle = "#ff783c"; circle(cx, cy - 14, small ? 1.6 : 2.4);
+  if (!small) {
+    ctx.strokeStyle = dark; ctx.lineWidth = 3; ctx.lineCap = "round";
+    line(cx + 8, cy + 3, cx + 16, cy - 2);
+    line(cx + 16, cy - 2, cx + 19, cy + 3);
+  }
+}
+
+function drawBoss(boss, cx, cy) {  const guard = boss.kind === "guard";
   const body = guard ? "#965aaa" : "#7abe5c";
   const dark = guard ? "#46285a" : "#2c4a22";
   drawHumanoid(cx, cy, body, dark, dark, boss.health / boss.max);

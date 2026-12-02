@@ -152,3 +152,17 @@ def run(session):
                   world.game_over is True
                   and snap["defeat_title"] == "Страж одолел человечка!",
                   snap.get("defeat_title"))
+
+    # 13) Спут со слугами виден в снимке грота: раньше список pirates
+    #     в пещере рендер не рисовал, и враги кусали невидимками.
+    world.reset_game()
+    spurt_cave = next(c for c in world.caves if c.get("spurt"))
+    row, col = sorted(spurt_cave["cells"])[0]
+    world.player_row, world.player_col = row, col - 1
+    world.press("d")
+    snap = world.snapshot()
+    kinds = [(p["spurt"], p["minion"]) for p in snap["pirates"]]
+    session.check("человечек в банановом гроте", world.in_cave is True)
+    session.check("в снимке Спут и две слуги с флагами",
+                  kinds.count((True, False)) == 1
+                  and kinds.count((False, True)) == 2, kinds)

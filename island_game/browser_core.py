@@ -457,7 +457,11 @@ class BrowserGame(
                  if origin_row <= r < origin_row + self.VIEW_ROWS
                  and origin_col <= c < origin_col + self.VIEW_COLS]
 
-        pirates = [{"row": p["row"], "col": p["col"], "health": p["health"]}
+        pirates = [{"row": p["row"], "col": p["col"], "health": p["health"],
+                    # В гроте в списке пиратов живут Спут и его слуги —
+                    # флаги нужны рендеру, чтобы нарисовать их огненными
+                    "spurt": bool(p.get("is_spurt")),
+                    "minion": bool(p.get("is_minion"))}
                    for p in self.pirates]
         villagers = [{"row": v["row"], "col": v["col"]}
                      for v in self.villagers]
