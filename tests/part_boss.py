@@ -145,15 +145,3 @@ def run(session):
                   len(dropped) == 1 and dropped[0] != spot
                   and max(abs(dropped[0][0] - spot[0]),
                           abs(dropped[0][1] - spot[1])) <= 3, dropped)
-
-    # 8) Бой без паузы: два удара подряд оба проходят.
-    world.reset_game()
-    pirate = world.pirates[0]
-    world.player_row, world.player_col = pirate["row"], pirate["col"] - 1
-    before = pirate["health"]
-    world.attack(0, 1)
-    world.attack(0, 1)
-    session.check("два удара подряд без «замаха»",
-                  pirate["health"] <= before - 2 * game.PUNCH_DAMAGE
-                  or pirate["health"] <= 0,
-                  (before, pirate["health"]))

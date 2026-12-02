@@ -45,7 +45,7 @@ async function boot() {
   for (const name of PY_FILES) {
     // Абсолютный путь и версия против кэша: пакет лежит рядом с
     // index.html (и в архиве для Яндекс Игр, и в корне сервера)
-    const text = await (await fetch("/island_game/" + name + "?v=15")).text();
+    const text = await (await fetch("/island_game/" + name + "?v=16")).text();
     pyodide.FS.writeFile("/lib/island_game/" + name, text);
   }
   await pyodide.runPythonAsync(`
@@ -129,8 +129,13 @@ document.getElementById("btn-exit").onclick = () => showMenu(false);
 // ---------------------------------------------------------------------------
 // Аккаунт Яндекса и реклама: игра помнит игрока, на время ролика всё стоит
 // ---------------------------------------------------------------------------
+// SDK активируем только внутри Яндекс Игр (они открывают игру в iframe).
+// Иначе на localhost и в туннеле рекламный таймер каждые 90 секунд звал
+// showFullscreenAdv, тот мгновенно ошибался — и игра резко вставала
+// на паузу с меню посреди боя.
+const IN_YANDEX_GAMES = window.parent !== window;
 let ysdk = null;
-if (window.YaGames) {
+if (window.YaGames && IN_YANDEX_GAMES) {
   YaGames.init().then((sdk) => {
     ysdk = sdk;
     // Периодическая полноэкранная реклама: на open — пауза мира,
@@ -141,7 +146,11 @@ if (window.YaGames) {
         callbacks: {
           onOpen: () => { paused = true; pyGame.pause_game(); },
           onClose: () => { showMenu(true); },
-          onError: () => { showMenu(true); },
+          // Реклама не показалась — тихо продолжаем игру без меню
+          onError: () => {
+            paused = false;
+            if (pyGame) pyGame.resume_game();
+          },
         },
       });
     }, 90000);

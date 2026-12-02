@@ -94,8 +94,12 @@ class GameWorld(
         self.hunger_timer.setInterval(HUNGER_TICK_MS)
         self.hunger_timer.timeout.connect(self.on_hunger_tick)
 
-        # Удары без паузы: attack_ready оставлен для совместимости
+        # Небольшая пауза между ударами человечка, чтобы бой был честнее
         self.attack_ready = True
+        self.attack_timer = QTimer(self)
+        self.attack_timer.setSingleShot(True)
+        self.attack_timer.setInterval(ATTACK_COOLDOWN_MS)
+        self.attack_timer.timeout.connect(self.ready_to_attack)
 
         # Котелок варится на костре прямо на карте: пока идёт готовка,
         # над огнём поднимается пар, а блюдо появляется по таймеру
@@ -186,6 +190,7 @@ class GameWorld(
 
         self.message = ""
         self.attack_ready = True
+        self.attack_timer.stop()
         self.cook_timer.stop()      # котелок снимают с огня
         self.smelt_timer.stop()     # и печь топку глушат
         self.hunger_timer.stop()    # голод ждёт новой партии

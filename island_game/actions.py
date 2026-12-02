@@ -80,7 +80,7 @@ class ActionMixin:
         self.inventory[reward] = self.inventory.get(reward, 0) + 1
 
     def ready_to_attack(self):
-        """Удары без паузы: оставлено для совместимости со старым кодом."""
+        """Разрешает следующий удар (вызывается после небольшой паузы)."""
         self.attack_ready = True
 
     def attack(self, drow, dcol):
@@ -115,6 +115,13 @@ class ActionMixin:
             self.set_message("Житель мирный — по нему не бьют. "
                              "С жителями торгуют (T).")
             return False
+
+        if not self.attack_ready:
+            self.set_message("Вы ещё не успели замахнуться...")
+            return False
+
+        self.attack_ready = False
+        self.attack_timer.start()
 
         if pirate is not None:
             return self.hit_pirate(pirate, row, col)
@@ -346,6 +353,8 @@ class ActionMixin:
             self.set_message("Выстрел! Патрон израсходован.")
         else:
             self.set_message("Выстрел! Стрела израсходована.")
+        self.attack_ready = False
+        self.attack_timer.start()
         self.bullet_timer.start()
         self.update()
         return True
@@ -1448,6 +1457,7 @@ class ActionMixin:
         self.pirate_timer.stop()
         self.hunger_timer.stop()
         self.timer.stop()
+        self.attack_timer.stop()
         self.cook_timer.stop()
         self.smelt_timer.stop()
         self.message_timer.stop()
