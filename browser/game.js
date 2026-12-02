@@ -45,7 +45,7 @@ async function boot() {
   for (const name of PY_FILES) {
     // Абсолютный путь и версия против кэша: пакет лежит рядом с
     // index.html (и в архиве для Яндекс Игр, и в корне сервера)
-    const text = await (await fetch("/island_game/" + name + "?v=16")).text();
+    const text = await (await fetch("/island_game/" + name + "?v=17")).text();
     pyodide.FS.writeFile("/lib/island_game/" + name, text);
   }
   await pyodide.runPythonAsync(`

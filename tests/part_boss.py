@@ -102,6 +102,13 @@ def run(session):
     session.check("для ракетницы есть заголовок победы",
                   world.win_reason in game.WIN_TITLES)
 
+    # 4б) Тем же сигналом побеждает и клавиша X: игрок жмёт «выстрел».
+    world.reset_game()
+    world.inventory = {game.FLARE_GUN: 1}
+    session.check("выстрел по X из сигнальной ракетницы побеждает",
+                  world.fire() is True and world.won
+                  and world.win_reason == game.WIN_FLARE_GUN)
+
     # 5) Сигнальный костёр больше не спасает.
     world.reset_game()
     world.player_row, world.player_col = game.home_spot(6, 7)

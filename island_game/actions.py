@@ -299,6 +299,15 @@ class ActionMixin:
         if self.game_over:
             return False
 
+        # Сигнальная ракетница — не оружие, а победа: выстрел в небо,
+        # и спасатели забирают человечка (то же, что «использовать»)
+        if self.inventory.get(FLARE_GUN, 0) > 0:
+            self.finish_game("Спасатели увидели сигнальную ракетницу "
+                             "и забрали человечка с острова! Esc — в меню, "
+                             "чтобы сыграть снова.",
+                             won=True, reason=WIN_FLARE_GUN)
+            return True
+
         patrons = self.inventory.get(PATRON, 0)
         arrows = self.inventory.get(ARROW, 0)
 
