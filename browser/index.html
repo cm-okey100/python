@@ -76,16 +76,18 @@
   body.dev-tablet #touch button {
     min-width: 76px; min-height: 76px; font-size: 18px;
   }
-  /* Телефон вертикально: просим повернуть — так видно весь остров */
+  /* Телефон вертикально: просим повернуть — так видно весь остров.
+     Класс portrait ставит game.js по resize/orientationchange: CSS-запрос
+     orientation на части телефонов после поворота не срабатывает */
   #rotate {
     position: fixed; inset: 0; z-index: 12; display: none;
-    align-items: center; justify-content: center; text-align: center;
+    flex-direction: column; align-items: center; justify-content: center;
+    text-align: center;
     background: rgba(10, 14, 22, 0.92); color: #e1e6f0;
     font-size: 20px; padding: 30px;
   }
-  @media (orientation: portrait) {
-    body.dev-phone.playing #rotate { display: flex; }
-  }
+  body.dev-phone.playing.portrait #rotate { display: flex; }
+  body.rotate-off #rotate { display: none !important; }
 </style>
 </head>
 <body>
@@ -154,10 +156,11 @@
   </div>
 </div>
 
-<div id="rotate">Поверни телефон горизонтально —<br>так видно весь остров</div>
+<div id="rotate">Поверни телефон горизонтально —<br>так видно весь остров<br><br>
+<small>коснись, чтобы играть вертикально</small></div>
 
 <script src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js"></script>
 <script src="https://yandex.ru/games/sdk/v2"></script>
-<script src="game.js?v=20"></script>
+<script src="game.js?v=22"></script>
 </body>
 </html>

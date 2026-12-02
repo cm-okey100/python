@@ -278,6 +278,30 @@ const DEVICE_NAMES = {
 const deviceEl = document.getElementById("device-info");
 if (deviceEl) deviceEl.textContent = "Устройство: " + DEVICE_NAMES[DEVICE];
 
+// Вертикальный телефон: показываем просьбу повернуть экран. Ориентацию
+// считаем сами по размерам окна — CSS-запрос orientation на части
+// телефонов после поворота не пересчитывается, и подсказка не гасла.
+function updateOrientation() {
+  const portrait = window.innerHeight > window.innerWidth;
+  document.body.classList.toggle("portrait", portrait);
+}
+window.addEventListener("resize", updateOrientation);
+window.addEventListener("orientationchange",
+                        () => setTimeout(updateOrientation, 100));
+updateOrientation();
+// Касание по подсказке прячет её насовсем: можно играть и вертикально.
+// Гасим все события указателя, чтобы тап не «проскочил» сквозь
+// подсказку на кнопки под ней.
+const rotateEl = document.getElementById("rotate");
+const dismissRotate = (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  document.body.classList.add("rotate-off");
+};
+rotateEl.addEventListener("touchstart", dismissRotate, { passive: false });
+rotateEl.addEventListener("mousedown", dismissRotate);
+rotateEl.addEventListener("click", dismissRotate);
+
 function bindTouchButton(id, key) {
   const el = document.getElementById(id);
   if (!el) return;
