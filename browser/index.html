@@ -13,11 +13,14 @@
   #wrap { position: fixed; inset: 0; display: flex;
           align-items: center; justify-content: center; }
   canvas { background: #1e222c; image-rendering: pixelated; }
-  /* Меню и пауза: затемнение и кнопки по центру */
+  /* Меню и пауза: арт острова под тёмной вуалью, кнопки по центру */
   #menu {
     position: fixed; inset: 0; display: flex; flex-direction: column;
     align-items: center; justify-content: center; gap: 14px;
-    background: rgba(10, 14, 22, 0.72); z-index: 10;
+    background:
+      linear-gradient(rgba(10, 14, 22, 0.68), rgba(10, 14, 22, 0.68)),
+      url("menu-bg.jpg") center / cover no-repeat, #1e222c;
+    z-index: 10;
   }
   #menu h1 { color: #78c8ff; font-size: 42px; margin: 0 0 6px;
              text-shadow: 0 2px 8px #000; }
